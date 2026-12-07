@@ -4,7 +4,8 @@ from __future__ import annotations
 import cv2
 import numpy as np
 
-from .config import OPENING_MAX_M, OPENING_ROOM_TOUCH_M, PARTY_OPENING_MIN_CONTACT_RATIO
+from .config import (OPENING_CONTACT_CORE_M, OPENING_MAX_M, OPENING_ROOM_TOUCH_M,
+                     PARTY_OPENING_MIN_CONTACT_RATIO)
 from .types import RoomMap, Scale
 
 
@@ -49,6 +50,7 @@ def _opening_edges(labels, openings, walls, scale, graph, party_walls):
         (openings != 0).astype(np.uint8), connectivity=8
     )
     reach = scale.px(OPENING_ROOM_TOUCH_M)
+    rooms = _room_cores(labels, scale)
     kernel = cv2.getStructuringElement(cv2.MORPH_CROSS, (3, 3))
     height, width = labels.shape
     for component, (x, y, w, h, _) in enumerate(stats[1:], 1):
@@ -58,10 +60,18 @@ def _opening_edges(labels, openings, walls, scale, graph, party_walls):
         passable = 1 if walls is None else (walls[area] == 0) | (mask != 0)
         for _ in range(reach):
             mask = cv2.dilate(mask, kernel) & passable
-        touching, counts = np.unique(labels[area][mask != 0], return_counts=True)
+        touching, counts = np.unique(rooms[area][mask != 0], return_counts=True)
         contacts = [(int(room), pixels) for room, pixels in zip(touching, counts) if room > 0]
         _connect_contacts(graph, contacts, party_walls)
     return graph
+
+
+def _room_cores(labels: np.ndarray, scale: Scale) -> np.ndarray:
+    """Room labels without thin fingers, such as free pores inside a stippled wall."""
+    size = max(1, scale.px(OPENING_CONTACT_CORE_M))
+    kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (size, size))
+    core = cv2.morphologyEx((labels > 0).astype(np.uint8), cv2.MORPH_OPEN, kernel)
+    return np.where(core != 0, labels, 0)
 
 
 def _connect_contacts(graph, contacts, party_walls):

@@ -2,16 +2,18 @@
 from __future__ import annotations
 
 import math
-from typing import Iterable, Optional
+from typing import Callable, Iterable, Optional
 
 import cv2
 import numpy as np
 
 from .config import (BOUNDARY_MAX_GAP_M, EXTERIOR_MAX_M2, EXTERIOR_MIN_COMPACTNESS,
                      EXTERIOR_RECOVERY_MIN_M2, EXTERIOR_RECOVERY_SEAL_M,
-                     EXTERIOR_SEAL_M, MIN_ROOM_M2, PARALLEL_TOL_DEG)
+                     EXTERIOR_SEAL_M, MIN_ROOM_M2, PAIR_STUB_MIN_LEN_M,
+                     PARALLEL_TOL_DEG)
 from .types import RoomMap, Scale
-from .walls import _line_kernel, _morph_pair
+from .walls import directional_close
+from .zones import zone_masks
 
 
 def _border_components(components: np.ndarray, count: int) -> np.ndarray:
@@ -23,15 +25,16 @@ def _border_components(components: np.ndarray, count: int) -> np.ndarray:
 
 
 def _seal_exterior(walls: np.ndarray, scale: Scale, angles: Iterable[float],
+                   allowed: Callable[[float], np.ndarray],
                    span_m: float = EXTERIOR_SEAL_M, cardinal: bool = True) -> np.ndarray:
     span = scale.px(span_m)
+    support = scale.px(PAIR_STUB_MIN_LEN_M)
     sealed = walls.copy()
     directions = {0.0, math.pi / 2} if cardinal else set()
     for angle in angles:
         directions.update((angle % math.pi, (angle + math.pi / 2) % math.pi))
     for angle in sorted(directions):
-        kernel = _line_kernel(angle, span)
-        sealed |= _morph_pair(walls, kernel, cv2.dilate, cv2.erode)
+        sealed |= directional_close(walls, angle, span, support, allowed, solid_support=False)
 
     # Restrict the extra barriers to free space that originally reached the frame.
     count, original = cv2.connectedComponents(1 - walls, connectivity=4)
@@ -91,14 +94,16 @@ def find_rooms(wall_mask: np.ndarray, scale: Scale,
     """Seal exterior leaks along wall angles in radians and label four-connected rooms."""
     walls = (wall_mask != 0).astype(np.uint8)
     directions = tuple(angles)
-    rooms = _label_rooms(_seal_exterior(walls, scale, directions), scale)
+    allowed = zone_masks(walls, scale, directions)
+    rooms = _label_rooms(_seal_exterior(walls, scale, directions, allowed), scale)
     if rooms.count and rooms.exterior.any():
         # Recover wing rooms before axis-aligned bridges can cut off their corners.
         oblique = tuple(angle for angle in directions
                         if abs(math.remainder(angle, math.pi / 2)) > math.radians(PARALLEL_TOL_DEG))
         if oblique:
-            wing_seal = _seal_exterior(walls, scale, oblique, EXTERIOR_RECOVERY_SEAL_M, cardinal=False)
+            wing_seal = _seal_exterior(walls, scale, oblique, allowed,
+                                       EXTERIOR_RECOVERY_SEAL_M, cardinal=False)
             rooms = _recover_rooms(rooms, wing_seal, scale)
-        wider = _seal_exterior(walls, scale, directions, EXTERIOR_RECOVERY_SEAL_M)
+        wider = _seal_exterior(walls, scale, directions, allowed, EXTERIOR_RECOVERY_SEAL_M)
         return _recover_rooms(rooms, wider, scale)
     return rooms

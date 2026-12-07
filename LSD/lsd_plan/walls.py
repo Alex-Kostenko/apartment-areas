@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import math
-from typing import Iterable
+from typing import Callable, Iterable
 
 import cv2
 import numpy as np
@@ -11,6 +11,7 @@ from . import config as C
 from .config import (OPENING_MAX_M, PAIR_STUB_MIN_LEN_M, STRUCTURAL_MIN_EXT_M,
                      STRUCTURAL_OPEN_M)
 from .types import Scale
+from .zones import edge_runs, zone_masks
 
 
 def structural_walls(ink: np.ndarray, scale: Scale) -> np.ndarray:
@@ -50,6 +51,31 @@ def _morph_pair(mask, kernel, first, second):
                   borderType=cv2.BORDER_CONSTANT, borderValue=0)
 
 
+def directional_close(walls: np.ndarray, angle: float, gap: int, support: int,
+                      allowed: Callable[[float], np.ndarray], *,
+                      solid_support: bool = True) -> np.ndarray:
+    """Bridge gaps up to `gap` px along `angle` between collinear wall ends.
+
+    Inside the zone of the angle family, ink aligned with the angle is bridged (without
+    `solid_support`, any ink). Outside it, solid ink is not trusted, since a line along
+    the angle fits into the solid corner of two other walls and the bridge would cut
+    the corner; there only straight wall edges running along the angle are bridged.
+    """
+    solid = (walls != 0).astype(np.uint8)
+    bridge = _line_kernel(angle, gap)
+    zone = allowed(angle)
+    aligned = solid
+    if solid_support:
+        aligned = _morph_pair(solid, _line_kernel(angle, support), cv2.erode, cv2.dilate)
+    inside = _morph_pair(aligned, bridge, cv2.dilate, cv2.erode) & zone
+    if zone.all():
+        return inside
+    edges = _morph_pair(edge_runs(solid, angle, support), bridge, cv2.dilate, cv2.erode)
+    # A bridge spans open space: drop pixels that merely run alongside other ink.
+    beside = cv2.dilate(solid, _line_kernel(angle + math.pi / 2, 2 * C.BRIDGE_CLEARANCE_PX))
+    return inside | (edges & (solid | (beside == 0)) & ~zone)
+
+
 def wall_mask(ink: np.ndarray, band_mask: np.ndarray, scale: Scale,
               angles: Iterable[float]) -> np.ndarray:
     """Union structural ink and bands, closing gaps along wall angles in radians."""
@@ -74,12 +100,27 @@ def wall_masks(ink: np.ndarray, band_mask: np.ndarray, scale: Scale,
     directions = [0.0, math.pi / 2]
     for angle in angles:
         directions.extend((angle, angle + math.pi / 2))
+    allowed = zone_masks(base, scale, angles)
     for angle in directions:
         # Require aligned wall ink before bridging, so a V corner stays open.
-        aligned = _morph_pair(base, _line_kernel(angle, support), cv2.erode, cv2.dilate)
-        closed = _morph_pair(aligned, _line_kernel(angle, gap), cv2.dilate, cv2.erode)
-        result |= closed
+        bridges = directional_close(base, angle, gap, support, allowed) & (base == 0)
+        result |= _double_wall_doorway(base, bridges, angle, scale)
     return result, result & (base == 0)
+
+
+def _double_wall_doorway(base: np.ndarray, bridges: np.ndarray, angle: float,
+                         scale: Scale) -> np.ndarray:
+    """Fill the strip between the two bridged lines of a doorway in a double-line wall.
+
+    Each line is bridged on its own, which would leave the doorway split into two openings
+    that each touch only one room. Thick walls (stippled or solid) are left as they are.
+    """
+    across = angle + math.pi / 2
+    filled = _morph_pair(bridges, _line_kernel(across, scale.px(C.PARTITION_GAP_MAX_M)),
+                         cv2.dilate, cv2.erode)
+    thick = _morph_pair(filled | base, _line_kernel(across, scale.px(C.DOUBLE_WALL_MAX_M)),
+                        cv2.erode, cv2.dilate)
+    return bridges | (filled & (thick == 0))
 
 
 def color_linework(rgb: np.ndarray, scale: Scale, angles) -> np.ndarray | None:
@@ -115,12 +156,12 @@ def extend_openings(walls, added, scale, angles):
     """Bridge gaps along color wall runs and return separately tagged closures."""
     base = walls | added
     result = base.copy()
-    for angle in tuple(angles) or (0.0,):
+    angles = tuple(angles) or (0.0,)
+    allowed = zone_masks(base, scale, angles, cardinal=False)
+    for angle in angles:
         for axis in (angle, angle + math.pi / 2):
-            aligned = _morph_pair(base, _line_kernel(axis, scale.px(PAIR_STUB_MIN_LEN_M)),
-                                  cv2.erode, cv2.dilate)
-            result |= _morph_pair(aligned, _line_kernel(axis, scale.px(OPENING_MAX_M)),
-                                  cv2.dilate, cv2.erode)
+            result |= directional_close(base, axis, scale.px(OPENING_MAX_M),
+                                        scale.px(PAIR_STUB_MIN_LEN_M), allowed)
     return result, result & (base == 0)
 
 

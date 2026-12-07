@@ -65,6 +65,7 @@ EXTERIOR_MAX_M2 = 200.0
 EXTERIOR_MIN_COMPACTNESS = 0.50   # occupied fraction of the bounding box
 
 OPENING_ROOM_TOUCH_M = 0.06       # dilation radius for opening contact with room labels
+OPENING_CONTACT_CORE_M = 0.07     # thinner room fingers (pores of stippled walls) make no contact
 TINY_ROOM_M2 = 3.0
 
 # --- stairs ---
@@ -154,7 +155,8 @@ LINE_PROFILE_MIN_INK = 0.70
 LINE_PROFILE_MAX_THICK_M = 0.045
 
 # --- local wall-orientation zones (directional closings act only along local walls) ---
-ZONE_PX_PER_M = 20.0              # resolution of the zone map
+ZONE_PX_PER_M = 35.0              # resolution of the zone map
 ZONE_RUN_M = 1.0                  # straight wall run that defines a local orientation
-ZONE_SIGMA_M = 0.5                # neighbourhood over which wall runs vote for a zone
-ZONE_MIN_DENSITY = 0.01           # below this vote the nearest run decides
+ZONE_MARGIN_M = 0.25              # a family also governs where its walls are this much farther
+DOUBLE_WALL_MAX_M = 0.20          # a doorway in a thinner double-line wall is filled across
+BRIDGE_CLEARANCE_PX = 2           # edge bridges outside a zone keep this clearance from parallel ink
