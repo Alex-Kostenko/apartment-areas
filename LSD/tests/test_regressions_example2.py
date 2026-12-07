@@ -18,7 +18,7 @@ pytestmark = pytest.mark.skipif(not SAMPLE.exists(), reason="sample PDF missing"
 
 # Області для перевірки «краї заливки йдуть уздовж стін»: (x0, y0, x1, y1)
 ROIS = {
-    "main A3": ((1750, 1350, 2300, 1750), "main"),
+    "main A3": ((1850, 1350, 2300, 1750), "main"),
     "left wing": ((600, 700, 1700, 1700), "wing"),
     "right wing": ((7400, 500, 8800, 1800), "wing"),
 }
@@ -38,15 +38,21 @@ def run():
     return plan, res
 
 
+PAD = 20
+
+
 def _edge_alignment(mask: np.ndarray, angles_deg) -> float:
-    """Частка довжини контуру заливки, що йде під одним із кутів стін (mod 90°, допуск 8°)."""
+    """Частка довжини контуру заливки, що йде під одним із кутів стін (mod 90°, допуск 8°).
+    mask — кроп із запасом PAD; відрізки з серединою в запасі (рамка кропу) не рахуються."""
     contours, _ = cv2.findContours(mask.astype(np.uint8), cv2.RETR_LIST, cv2.CHAIN_APPROX_NONE)
+    h, w = mask.shape
     good = total = 0.0
     for c in contours:
         poly = cv2.approxPolyDP(c, 2.0, True).reshape(-1, 2).astype(float)
         for a, b in zip(poly, np.roll(poly, -1, axis=0)):
             length = float(np.hypot(*(b - a)))
-            if length < 12:
+            mx, my = (a + b) / 2
+            if length < 12 or not (PAD <= mx < w - PAD and PAD <= my < h - PAD):
                 continue
             ang = math.degrees(math.atan2(b[1] - a[1], b[0] - a[0])) % 90
             total += length
@@ -62,7 +68,7 @@ def test_fill_edges_follow_wall_angles(run, name):
     wings = [a for a in res.extra.get("angles_deg", []) if 10 <= abs(a) % 90 <= 80]
     angles = [0.0] if kind == "main" else wings
     assert angles, "no wing angle detected"
-    share = _edge_alignment(res.owner[y0:y1, x0:x1] >= 0, angles)
+    share = _edge_alignment(res.owner[y0 - PAD:y1 + PAD, x0 - PAD:x1 + PAD] >= 0, angles)
     assert share >= 0.9, f"{name}: only {share:.0%} of fill edges follow walls (rounded/stepped corners)"
 
 

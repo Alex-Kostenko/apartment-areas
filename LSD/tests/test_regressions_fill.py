@@ -38,14 +38,17 @@ def _white(owner, fx, x, y):
     return bool(owner[py, px] < 0)
 
 
+# 0.08 м від стін: проба не торкається антиаліасованих країв ліній (чорнило не фарбується), але
+# заокруглений/зрізаний кут (≥0.2 м) усе одно провалить тест.
+C = 0.08
 CORNERS = {
-    "living bottom-left": (T + 0.06, H - T - 0.06),
-    "living bottom-right": (5.0 - 0.06, H - T - 0.06),
-    "living top-right": (5.0 - 0.06, T + 0.06),
-    "kitchen top-left": (5.12 + 0.06, T + 0.06),
-    "kitchen bottom-left": (5.12 + 0.06, 3.5 - 0.06),
-    "bath bottom-left": (5.12 + 0.06, H - T - 0.06),
-    "bath top-right": (W - T - 0.06, 3.62 + 0.06),
+    "living bottom-left": (T + C, H - T - C),
+    "living bottom-right": (5.0 - C, H - T - C),
+    "living top-right": (5.0 - C, T + C),
+    "kitchen top-left": (5.12 + C, T + C),
+    "kitchen bottom-left": (5.12 + C, 3.5 - C),
+    "bath bottom-left": (5.12 + C, H - T - C),
+    "bath top-right": (W - T - C, 3.62 + C),
 }
 FIXTURES = {
     "counter cell": (W - T - 0.3, 0.8),
