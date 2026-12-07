@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { doubleLineWalls, pairedBays, refineOwners } from "../lib/refine";
+import { doubleLineWalls, elongatedBayInteriors, pairedBays, refineOwners, windowBands } from "../lib/refine";
 import { fwd, inv, refineClusterAngle } from "../lib/rotate";
 
 test("refinement recovers fixtures while preserving partitions and common space", () => {
@@ -162,12 +162,12 @@ function doubleLineWall(transpose: boolean, mirror: boolean, angle = 0) {
       if (wall) data.fill(0, 3 * p, 3 * p + 3);
     }
   }
-  const { owner, doubleWallOwner } = refineOwners({
+  const { owner, cutWallOwner } = refineOwners({
     disp: { width: size, height: size, data }, gw: size, gh: size, G: 40,
     baseOwner, nodeMask, stairMask: new Uint8Array(pixels), weakCore: [false],
     roomIdx: baseOwner, roomsOf: [1], count: 1, pairAngle: angle,
   });
-  return { ownerAt: (u: number, v: number) => owner[at(u, v)], wallAt: (u: number, v: number) => doubleWallOwner[at(u, v)] };
+  return { ownerAt: (u: number, v: number) => owner[at(u, v)], wallAt: (u: number, v: number) => cutWallOwner[at(u, v)] };
 }
 
 for (const [name, transpose, mirror, angle] of [
@@ -326,3 +326,120 @@ test("a partially owned corner cabinet is filled without painting the exterior",
   assert.equal(owner[at(125, 40)], -1, "exterior above the corner");
   assert.equal(owner[at(150, 59)], -1, "outside the side wall");
 });
+
+
+for (const transpose of [false, true]) {
+  test(`the window wall stays clear while adjoining furniture fills (${transpose ? "vertical" : "horizontal"})`, () => {
+    const size = 220, pixels = size * size;
+    const ink = new Uint8Array(pixels);
+    const kept = new Uint8Array(pixels);
+    const at = (x: number, y: number) => transpose ? x * size + y : y * size + x;
+    for (let y = 30; y < 185; y++) for (let x = 24; x < 200; x++) kept[at(x, y)] = 1;
+    for (const y of [82, 87, 92, 97, 102, 107]) {
+      for (let x = 53; x <= 178; x++) ink[at(x, y)] = 1;
+    }
+    for (let y = 82; y <= 107; y++) ink[at(53, y)] = ink[at(178, y)] = 1;
+    for (let x = 64; x <= 118; x++) ink[at(x, 52)] = 1;
+    for (let y = 52; y < 82; y++) ink[at(64, y)] = ink[at(118, y)] = 1;
+    const blank = new Uint8Array(pixels);
+    const px = (m: number) => Math.max(1, Math.round(m * 60));
+    const crop = { x0: 0, y0: 0, w: size, h: size };
+    const mask = windowBands(ink, kept, blank, crop, px);
+    for (const [x, y] of [[54, 84], [100, 94], [176, 105]]) assert.equal(mask[at(x, y)], 1);
+    assert.equal(mask[at(90, 68)], 0);
+    assert.equal(mask[at(100, 111)], 0);
+
+    const data = new Uint8Array(pixels * 3);
+    const baseOwner = new Int16Array(pixels).fill(-1);
+    for (let p = 0; p < pixels; p++) {
+      data.fill(ink[p] ? 0 : 255, p * 3, p * 3 + 3);
+      if (kept[p]) baseOwner[p] = 0;
+    }
+    const { owner } = refineOwners({
+      disp: { width: size, height: size, data }, gw: size, gh: size, G: 60,
+      baseOwner, nodeMask: blank, stairMask: blank, weakCore: [false],
+      roomIdx: baseOwner, roomsOf: [1], count: 1,
+    });
+    assert.equal(owner[at(100, 94)], -1);
+    assert.equal(owner[at(90, 68)], 0);
+    assert.equal(owner[at(100, 118)], 0);
+
+    // The outer cabinet edges can step slightly at a divider in the scan.
+    for (let x = 179; x <= 210; x++) ink[at(x, 84)] = ink[at(x, 105)] = 1;
+    assert.equal(windowBands(ink, kept, blank, crop, px)[at(100, 94)], 0, "both edges continue past the divider");
+    for (let x = 179; x <= 210; x++) ink[at(x, 105)] = 0;
+    assert.equal(windowBands(ink, kept, blank, crop, px)[at(100, 94)], 1, "a wall edge can continue past a jamb");
+    for (let x = 179; x <= 210; x++) ink[at(x, 84)] = 0;
+
+    // A cabinet edge with scan specks toward one jamb can look like a full rail.
+    const cabinet = new Uint8Array(pixels);
+    for (const y of [82, 88, 94, 100]) {
+      for (let x = 53; x <= 178; x++) cabinet[at(x, y)] = 1;
+    }
+    for (let y = 82; y <= 107; y++) cabinet[at(53, y)] = cabinet[at(178, y)] = 1;
+    for (let x = 53; x <= 178; x++) {
+      if (x >= 96 || (x - 53) % 7 === 0) cabinet[at(x, 107)] = 1;
+    }
+    assert.equal(windowBands(cabinet, kept, blank, crop, px)[at(100, 94)], 0, "an outer rail must extend to both jambs");
+
+    for (let y = 83; y < 107; y++) ink[at(53, y)] = ink[at(178, y)] = 0;
+    assert.equal(windowBands(ink, kept, blank, crop, px)[at(100, 94)], 0, "rails alone are insufficient");
+  });
+}
+
+test("the stepped edge of a long cabinet fills beside a double-line partition", () => {
+  const size = 240, pixels = size * size;
+  const data = new Uint8Array(pixels * 3).fill(255);
+  const baseOwner = new Int16Array(pixels).fill(-1);
+  const blank = new Uint8Array(pixels);
+  const at = (x: number, y: number) => y * size + x;
+  for (let y = 24; y < 214; y++) for (let x = 24; x < 214; x++) {
+    const partition = y < 175 && x >= 66 && x <= 73;
+    const edge = (x >= 102 && x <= 106 && y >= 62 && y <= 179) ||
+      (y >= 61 && y <= 65 && x >= 103 && x <= 172);
+    const cabinet = x >= 111 && x <= 165 && y >= 71 && y <= 168 &&
+      (x <= 112 || x >= 164 || y <= 72 || y >= 167);
+    const p = at(x, y);
+    if (!partition && !edge) baseOwner[p] = 0;
+    if (edge || cabinet || (partition && (x <= 68 || x >= 72))) data.fill(0, p * 3, p * 3 + 3);
+  }
+
+  const { owner } = refineOwners({
+    disp: { width: size, height: size, data }, gw: size, gh: size, G: 70,
+    baseOwner, nodeMask: blank, stairMask: blank, weakCore: [false],
+    roomIdx: baseOwner, roomsOf: [1], count: 1,
+  });
+  assert.equal(owner[at(104, 115)], 0, "vertical cabinet edge");
+  assert.equal(owner[at(133, 64)], 0, "horizontal cabinet edge");
+  assert.equal(owner[at(135, 111)], 0, "cabinet body");
+  assert.equal(owner[at(70, 115)], -1, "gap in the actual partition");
+});
+
+for (const transpose of [false, true]) {
+  test(`a long compartment beside a cabinet cell excludes the adjoining wall (${transpose ? "vertical" : "horizontal"})`, () => {
+    const size = 260;
+    const at = (x: number, y: number) => transpose ? x * size + y : y * size + x;
+    const ink = new Uint8Array(size * size);
+    const kept = new Uint8Array(ink.length);
+    const foreign = new Uint8Array(ink.length);
+    for (let x = 34; x <= 238; x++) {
+      ink[at(x, 69)] = ink[at(x, 76)] = 1;
+      for (let y = 77; y < 150; y++) kept[at(x, y)] = 1;
+    }
+    for (let x = 34; x <= 185; x++) {
+      if (x < 85 || x > 96) ink[at(x, 97)] = 1;
+    }
+    for (let y = 76; y <= 97; y++) ink[at(34, y)] = 1;
+    for (let y = 76; y <= 108; y++) ink[at(185, y)] = ink[at(226, y)] = 1;
+    for (let x = 185; x <= 226; x++) ink[at(x, 108)] = 1;
+
+    const detect = () => elongatedBayInteriors(ink, kept, foreign, { x0: 0, y0: 0, w: size, h: size },
+      (m) => Math.max(1, Math.round(m * 70)));
+    const mask = detect();
+    assert.equal(mask[at(105, 86)], 1);
+    assert.equal(mask[at(105, 72)], 0, "structural band");
+    assert.equal(mask[at(205, 86)], 0, "adjacent cabinet cell");
+    for (let y = 77; y < 97; y++) foreign[at(105, y)] = 1;
+    assert.equal(detect()[at(110, 86)], 0, "reject a bay crossing foreign space");
+  });
+}
