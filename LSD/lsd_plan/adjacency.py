@@ -4,17 +4,18 @@ from __future__ import annotations
 import cv2
 import numpy as np
 
-from .config import OPENING_MAX_M, OPENING_ROOM_TOUCH_M
+from .config import OPENING_MAX_M, OPENING_ROOM_TOUCH_M, PARTY_OPENING_MIN_CONTACT_RATIO
 from .types import RoomMap, Scale
 
 
 def adjacency(rooms: RoomMap, wall_mask: np.ndarray | None, scale: Scale,
-              openings: np.ndarray | None = None) -> dict[int, set[int]]:
+              openings: np.ndarray | None = None, *,
+              party_walls: frozenset[tuple[int, int]] = frozenset()) -> dict[int, set[int]]:
     """Connect rooms via shared openings, with legacy gap matching when omitted."""
     labels = np.where(rooms.exterior, -1, rooms.labels)
     graph = {int(label): set() for label in np.unique(labels) if label > 0}
     if openings is not None:
-        return _opening_edges(labels, openings, wall_mask, scale, graph)
+        return _opening_edges(labels, openings, wall_mask, scale, graph, party_walls)
     if wall_mask is not None:
         labels[(labels == 0) & (wall_mask != 0)] = -1
     max_gap = OPENING_MAX_M * scale.px_per_m
@@ -39,7 +40,7 @@ def adjacency(rooms: RoomMap, wall_mask: np.ndarray | None, scale: Scale,
     return graph
 
 
-def _opening_edges(labels, openings, walls, scale, graph):
+def _opening_edges(labels, openings, walls, scale, graph, party_walls):
     if openings.shape != labels.shape:
         raise ValueError("openings and room labels must have the same shape")
     if not openings.size:
@@ -57,8 +58,16 @@ def _opening_edges(labels, openings, walls, scale, graph):
         passable = 1 if walls is None else (walls[area] == 0) | (mask != 0)
         for _ in range(reach):
             mask = cv2.dilate(mask, kernel) & passable
-        touching = np.unique(labels[area][mask != 0])
-        neighbors = {int(room) for room in touching if room > 0}
-        for room in neighbors:
-            graph[room].update(neighbors - {room})
+        touching, counts = np.unique(labels[area][mask != 0], return_counts=True)
+        contacts = [(int(room), pixels) for room, pixels in zip(touching, counts) if room > 0]
+        _connect_contacts(graph, contacts, party_walls)
     return graph
+
+
+def _connect_contacts(graph, contacts, party_walls):
+    for index, (first, first_pixels) in enumerate(contacts):
+        for second, second_pixels in contacts[index + 1:]:
+            ratio = min(first_pixels, second_pixels) / max(first_pixels, second_pixels)
+            if (first, second) not in party_walls or ratio >= PARTY_OPENING_MIN_CONTACT_RATIO:
+                graph[first].add(second)
+                graph[second].add(first)

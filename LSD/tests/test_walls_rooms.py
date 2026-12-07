@@ -161,6 +161,22 @@ def test_rooms_leave_wide_opening_connected_to_exterior():
     assert rooms.count == 0
 
 
+def test_wider_facade_recovery_keeps_existing_rooms_and_recovers_neighbor():
+    walls = np.zeros((120, 190), np.uint8)
+    cv2.rectangle(walls, (15, 15), (165, 95), 1)
+    walls[15:96, 90] = 1
+    walls[15, 110:140] = 0
+
+    rooms = find_rooms(walls, Scale(20))
+
+    assert rooms.count == 2
+    assert rooms.labels[55, 50] == 1
+    assert rooms.areas_px[0] == 74 * 79
+    assert rooms.labels[55, 120] == 2
+    assert not rooms.exterior[55, 120]
+    assert rooms.exterior[5, 120]
+
+
 def test_opening_maximum_at_odd_pixel_span():
     scale = Scale(30)
     bands = np.zeros((100, 150), np.uint8)

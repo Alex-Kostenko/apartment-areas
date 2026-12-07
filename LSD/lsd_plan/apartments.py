@@ -5,11 +5,12 @@ from collections import defaultdict, deque
 import colorsys
 from math import hypot, sqrt
 
+import cv2
 import numpy as np
 
 from .adjacency import adjacency  # noqa: F401  (re-exported)
-from .grouping import refine_groups
-from .config import (MIN_ROOM_M2, OCR_AREA_TOKEN_GAP_HEIGHT_RATIO, PRINTED_AREA_REL_TOL,
+from .grouping import party_wall_pairs, refine_groups
+from .config import (MIN_ROOM_INRADIUS_M, MIN_ROOM_M2, OCR_AREA_TOKEN_GAP_HEIGHT_RATIO, PRINTED_AREA_REL_TOL,
                      TINY_ROOM_M2)
 from .messages import msg
 from .ocr import APARTMENT_ID_RE, is_common, is_kitchen, is_outdoor, parse_printed_area
@@ -159,6 +160,15 @@ def _apartments(groups, geometry, labels, words, words_by_room, kitchens, scale,
     return apartments, owner
 
 
+def _exclude_wall_cavities(labels: np.ndarray, walls: np.ndarray, scale: Scale) -> np.ndarray:
+    """Drop long free-space slivers inside double walls, including diagonal walls."""
+    distance = cv2.distanceTransform((walls == 0).astype(np.uint8), cv2.DIST_L2, cv2.DIST_MASK_PRECISE)
+    radius = np.zeros(int(labels.max()) + 1, dtype=distance.dtype)
+    np.maximum.at(radius, labels.ravel(), distance.ravel())
+    keep = radius >= MIN_ROOM_INRADIUS_M * scale.px_per_m
+    return np.where(keep[labels], labels, 0)
+
+
 def group_apartments(
     rooms: RoomMap, words: list[Word], scale: Scale, locale: str,
     openings: np.ndarray | None = None, wall_mask: np.ndarray | None = None,
@@ -166,8 +176,12 @@ def group_apartments(
 ) -> tuple[list[Apartment], np.ndarray, list[str]]:
     """Group rooms, returning apartments, zero-based ownership and localized warnings."""
     labels = exclude_stair_rooms(np.where(rooms.exterior, 0, rooms.labels), stair_mask)
+    thick_walls = frozenset()
+    if openings is not None and wall_mask is not None and labels.size and labels.any():
+        labels = _exclude_wall_cavities(labels, wall_mask, scale)
+        thick_walls = party_wall_pairs(labels, wall_mask, scale)
     words_by_room = _room_words(labels, words)
-    graph = adjacency(rooms, wall_mask, scale, openings)
+    graph = adjacency(rooms, wall_mask, scale, openings, party_walls=thick_walls)
     geometry = _room_geometry(labels)
     eligible = (graph.keys() & set(np.flatnonzero(geometry[0]))) - {
         room for room, tokens in words_by_room.items()

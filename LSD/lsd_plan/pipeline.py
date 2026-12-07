@@ -27,13 +27,15 @@ from .walls import wall_masks
 def analyze_bytes(data: bytes, filename: str, options: AnalyzeOptions) -> AnalysisResult:
     """Аналіз файлу з памʼяті. Тимчасовий файл потрібен лише для PyMuPDF/OpenCV і видаляється одразу."""
     suffix = os.path.splitext(filename)[1] or ".bin"
-    with tempfile.NamedTemporaryFile(suffix=suffix, delete=False) as tmp:
-        tmp.write(data)
-        path = tmp.name
+    path = None
     try:
+        with tempfile.NamedTemporaryFile(suffix=suffix, delete=False) as tmp:
+            path = tmp.name
+            tmp.write(data)
         return analyze_path(path, options)
     finally:
-        os.unlink(path)
+        if path is not None:
+            os.unlink(path)
 
 
 def analyze_path(path: str, options: AnalyzeOptions) -> AnalysisResult:

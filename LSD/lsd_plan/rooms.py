@@ -7,8 +7,9 @@ from typing import Iterable, Optional
 import cv2
 import numpy as np
 
-from .config import (EXTERIOR_MAX_M2, EXTERIOR_MIN_COMPACTNESS, EXTERIOR_SEAL_M,
-                     MIN_ROOM_M2)
+from .config import (BOUNDARY_MAX_GAP_M, EXTERIOR_MAX_M2, EXTERIOR_MIN_COMPACTNESS,
+                     EXTERIOR_RECOVERY_MIN_M2, EXTERIOR_RECOVERY_SEAL_M,
+                     EXTERIOR_SEAL_M, MIN_ROOM_M2)
 from .types import RoomMap, Scale
 from .walls import _line_kernel, _morph_pair
 
@@ -21,8 +22,9 @@ def _border_components(components: np.ndarray, count: int) -> np.ndarray:
     return touches
 
 
-def _seal_exterior(walls: np.ndarray, scale: Scale, angles: Iterable[float]) -> np.ndarray:
-    span = scale.px(EXTERIOR_SEAL_M)
+def _seal_exterior(walls: np.ndarray, scale: Scale, angles: Iterable[float],
+                   span_m: float = EXTERIOR_SEAL_M) -> np.ndarray:
+    span = scale.px(span_m)
     sealed = walls.copy()
     directions = {0.0, math.pi / 2}
     for angle in angles:
@@ -36,11 +38,7 @@ def _seal_exterior(walls: np.ndarray, scale: Scale, angles: Iterable[float]) -> 
     return walls | (sealed & _border_components(original, count)[original])
 
 
-def find_rooms(wall_mask: np.ndarray, scale: Scale,
-               band_mask: Optional[np.ndarray] = None,
-               angles: Iterable[float] = ()) -> RoomMap:
-    """Seal exterior leaks along wall angles in radians and label four-connected rooms."""
-    sealed = _seal_exterior((wall_mask != 0).astype(np.uint8), scale, angles)
+def _label_rooms(sealed: np.ndarray, scale: Scale) -> RoomMap:
     count, components, stats, _ = cv2.connectedComponentsWithStats(1 - sealed, connectivity=4)
     areas = stats[:, cv2.CC_STAT_AREA]
     box_areas = stats[:, cv2.CC_STAT_WIDTH].astype(np.int64) * stats[:, cv2.CC_STAT_HEIGHT]
@@ -56,3 +54,45 @@ def find_rooms(wall_mask: np.ndarray, scale: Scale,
     lookup[room_ids] = np.arange(1, room_ids.size + 1, dtype=np.int32)
     return RoomMap(lookup[components], outside[components], room_ids.size,
                    tuple(map(int, areas[room_ids])))
+
+
+def _recover_rooms(rooms: RoomMap, sealed: np.ndarray, scale: Scale) -> RoomMap:
+    # Scan only the exterior from the first pass, preserving all existing room labels.
+    free = rooms.exterior & (sealed == 0)
+    count, components, stats, _ = cv2.connectedComponentsWithStats(
+        free.astype(np.uint8), connectivity=4,
+    )
+    outside = _border_components(components, count)
+    height, width = free.shape
+    reach = scale.px(BOUNDARY_MAX_GAP_M)
+    lookup = np.zeros(count, dtype=np.int32)
+    areas = list(rooms.areas_px)
+    for label, (x, y, w, h, area) in enumerate(stats[1:], 1):
+        if outside[label] or not (
+            EXTERIOR_RECOVERY_MIN_M2 <= area / scale.px_per_m**2 <= EXTERIOR_MAX_M2
+            and area >= EXTERIOR_MIN_COMPACTNESS * int(w) * int(h)
+        ):
+            continue
+        box = np.s_[max(0, y - reach):min(height, y + h + reach),
+                    max(0, x - reach):min(width, x + w + reach)]
+        nearby = (rooms.labels[box] > 0).astype(np.uint8)
+        distance = cv2.distanceTransform(1 - nearby, cv2.DIST_L2, cv2.DIST_MASK_PRECISE)
+        if np.any((components[box] == label) & (distance <= reach)):
+            areas.append(int(area))
+            lookup[label] = len(areas)
+    recovered = lookup[components]
+    return RoomMap(rooms.labels + recovered, rooms.exterior & (recovered == 0),
+                   len(areas), tuple(areas))
+
+
+def find_rooms(wall_mask: np.ndarray, scale: Scale,
+               band_mask: Optional[np.ndarray] = None,
+               angles: Iterable[float] = ()) -> RoomMap:
+    """Seal exterior leaks along wall angles in radians and label four-connected rooms."""
+    walls = (wall_mask != 0).astype(np.uint8)
+    directions = tuple(angles)
+    rooms = _label_rooms(_seal_exterior(walls, scale, directions), scale)
+    if rooms.count and rooms.exterior.any():
+        wider = _seal_exterior(walls, scale, directions, EXTERIOR_RECOVERY_SEAL_M)
+        return _recover_rooms(rooms, wider, scale)
+    return rooms

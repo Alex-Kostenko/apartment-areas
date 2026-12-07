@@ -19,6 +19,9 @@ def _word(text, x, y=5):
 @pytest.mark.parametrize("languages, selected", [("eng\ndeu\n", "deu"), ("eng\n", "eng")])
 def test_tesseract_languages_and_tsv(monkeypatch, languages, selected):
     calls = []
+    monkeypatch.delenv("TESSERACT_CMD", raising=False)
+    command = f"/fake/tesseract-{selected}"
+    monkeypatch.setattr(ocr.shutil, "which", lambda name: command if name == "tesseract" else None)
 
     def run(args, **kwargs):
         calls.append(args)
@@ -33,20 +36,24 @@ def test_tesseract_languages_and_tsv(monkeypatch, languages, selected):
         ))
 
     monkeypatch.setattr(subprocess, "run", run)
-    assert ocr.run_ocr(np.zeros((8, 8, 3), dtype=np.uint8)) == [Word("Küche", 1, 2, 4, 6, 90.5)]
-    assert calls[0][0] == ocr.TESSERACT
+    ocr._languages.cache_clear()
+    for _ in range(2):
+        assert ocr.run_ocr(np.zeros((8, 8, 3), dtype=np.uint8)) == [Word("Küche", 1, 2, 4, 6, 90.5)]
+    assert sum(args[-1] == "--list-langs" for args in calls) == 1
+    assert calls[0][0] == command
     assert calls[1][calls[1].index("-l") + 1] == selected
 
 
 @pytest.mark.parametrize("failure, reason", [
     (FileNotFoundError(), "not found"),
     (subprocess.TimeoutExpired("tesseract", 1), "timed out"),
-    (subprocess.CalledProcessError(1, "tesseract"), "could not process"),
+    (subprocess.CalledProcessError(1, "tesseract", stderr="sample error"), "sample error"),
 ])
 def test_ocr_graceful_failure(monkeypatch, caplog, failure, reason):
     def fail(*args, **kwargs):
         raise failure
 
+    monkeypatch.setenv("TESSERACT_CMD", "/fake/failing-tesseract")
     monkeypatch.setattr(subprocess, "run", fail)
     assert ocr.run_ocr(np.zeros((8, 8, 3), dtype=np.uint8)) == []
     assert reason in caplog.text
@@ -170,3 +177,24 @@ def test_opening_contact_cannot_dilate_through_party_wall():
     assert adjacency(rooms, walls, Scale(50), openings) == {1: set(), 2: set()}
     openings[4:8, 9] = True
     assert adjacency(rooms, walls, Scale(50), openings) == {1: {2}, 2: {1}}
+
+
+def test_party_wall_requires_comparable_contact_on_both_sides():
+    labels = np.zeros((10, 10), dtype=np.int32)
+    labels[6:8, :4] = 1
+    labels[:, 6:] = 2
+    openings = np.zeros_like(labels, dtype=bool)
+    openings[1:8, 4:6] = True
+    party_walls = frozenset({(1, 2)})
+    rooms = RoomMap(labels, np.zeros_like(openings), 2)
+    joined = {1: {2}, 2: {1}}
+
+    assert adjacency(rooms, labels == 0, Scale(10), openings) == joined
+    assert adjacency(rooms, labels == 0, Scale(10), openings, party_walls=party_walls) == {
+        1: set(), 2: set(),
+    }
+
+    balanced = labels.copy()
+    balanced[1:8, :4] = 1
+    rooms = RoomMap(balanced, rooms.exterior, 2)
+    assert adjacency(rooms, balanced == 0, Scale(10), openings, party_walls=party_walls) == joined

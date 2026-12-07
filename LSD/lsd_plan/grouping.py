@@ -10,7 +10,8 @@ from dataclasses import dataclass
 import numpy as np
 
 from .config import (APARTMENT_MAX_M2, APARTMENT_MIN_M2, BOUNDARY_MAX_GAP_M,
-                     BOUNDARY_MIN_LEN_M, FRAGMENT_M2, PARTY_WALL_M, SPLIT_MIN_THICK_M)
+                     BOUNDARY_MIN_LEN_M, FRAGMENT_M2, FRAGMENT_PARTITION_PREFERENCE_M,
+                     PARTY_WALL_M, SPLIT_MIN_THICK_M)
 from .types import Scale
 
 
@@ -42,6 +43,13 @@ def room_boundaries(labels: np.ndarray, scale: Scale) -> dict:
         result[(int(key // base), int(key % base))] = Boundary(
             sel.size / scale.px_per_m, float(np.median(sel)) / scale.px_per_m)
     return result
+
+
+def party_wall_pairs(labels: np.ndarray, walls: np.ndarray, scale: Scale) -> frozenset:
+    """Measure true wall gaps even when the furniture fill reached into the wall."""
+    bounds = room_boundaries(np.where(walls, 0, labels), scale)
+    return frozenset(pair for pair, edge in bounds.items()
+                     if edge.length_m >= BOUNDARY_MIN_LEN_M and edge.thick_m >= PARTY_WALL_M)
 
 
 def _pair(a: int, b: int) -> tuple:
@@ -80,6 +88,8 @@ def _best_neighbor(index, groups, areas, bounds, graph, cap):
         if party and not tiny:
             continue
         score = length * (0.4 if party else 1.0) * (1.5 if opened else 1.0)
+        if not tiny and not opened and thick > FRAGMENT_PARTITION_PREFERENCE_M:
+            score *= (FRAGMENT_PARTITION_PREFERENCE_M / thick) ** 2
         if score > best_score:
             best, best_score = other, score
     return best
