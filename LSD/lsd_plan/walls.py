@@ -7,6 +7,7 @@ from typing import Iterable
 import cv2
 import numpy as np
 
+from . import config as C
 from .config import (OPENING_MAX_M, PAIR_STUB_MIN_LEN_M, STRUCTURAL_MIN_EXT_M,
                      STRUCTURAL_OPEN_M)
 from .types import Scale
@@ -79,3 +80,113 @@ def wall_masks(ink: np.ndarray, band_mask: np.ndarray, scale: Scale,
         closed = _morph_pair(aligned, _line_kernel(angle, gap), cv2.dilate, cv2.erode)
         result |= closed
     return result, result & (base == 0)
+
+
+def color_linework(rgb: np.ndarray, scale: Scale, angles) -> np.ndarray | None:
+    """Supplement dark wall ink with long strokes in colored architectural linework."""
+    red, green, blue = (rgb[..., index] for index in range(3))
+    chroma = np.maximum.reduce([red, green, blue]) - np.minimum.reduce([red, green, blue])
+    strokes = (chroma >= C.COLOR_WALL_MIN_CHROMA).astype(np.uint8)
+    if strokes.mean() < C.COLOR_WALL_DRAWING_MIN_SHARE:
+        return None
+    return _long_strokes(strokes, scale, angles)
+
+
+def faint_linework(gray: np.ndarray, scale: Scale, angles) -> np.ndarray:
+    """Recover faint boundaries in a component that mixes indoor and outdoor captions."""
+    strokes = cv2.adaptiveThreshold(gray, 1, cv2.ADAPTIVE_THRESH_GAUSSIAN_C,
+                                    cv2.THRESH_BINARY_INV, C.INK_ADAPTIVE_BLOCK_PX,
+                                    C.FAINT_WALL_ADAPTIVE_CONTRAST)
+    return _long_strokes(strokes, scale, angles)
+
+
+def _long_strokes(strokes, scale, angles):
+    added = np.zeros_like(strokes)
+    for angle in tuple(angles) or (0.0,):
+        for axis in (angle, angle + math.pi / 2):
+            cleaned = _morph_pair(strokes, _line_kernel(axis, scale.px(C.COLOR_WALL_INTERRUPTION_M)),
+                                  cv2.dilate, cv2.erode)
+            added |= _morph_pair(cleaned, _line_kernel(axis, scale.px(C.COLOR_WALL_MIN_RUN_M)),
+                                 cv2.erode, cv2.dilate)
+    return added
+
+
+def extend_openings(walls, added, scale, angles):
+    """Bridge gaps along color wall runs and return separately tagged closures."""
+    base = walls | added
+    result = base.copy()
+    for angle in tuple(angles) or (0.0,):
+        for axis in (angle, angle + math.pi / 2):
+            aligned = _morph_pair(base, _line_kernel(axis, scale.px(PAIR_STUB_MIN_LEN_M)),
+                                  cv2.erode, cv2.dilate)
+            result |= _morph_pair(aligned, _line_kernel(axis, scale.px(OPENING_MAX_M)),
+                                  cv2.dilate, cv2.erode)
+    return result, result & (base == 0)
+
+
+def _circles(ink: np.ndarray, scale: Scale):
+    factor = min(1.0, C.DOOR_DETECTION_PX_PER_M / scale.px_per_m)
+    sampling = Scale(scale.px_per_m * factor)
+    if min(ink.shape) * factor < sampling.px(2 * C.DOOR_RADIUS_M[0]):
+        return ()
+    small = cv2.resize(ink * np.uint8(255), None, fx=factor, fy=factor,
+                       interpolation=cv2.INTER_AREA)
+    blur = cv2.GaussianBlur(small, (3, 3), 0)
+    circles = cv2.HoughCircles(
+        blur, cv2.HOUGH_GRADIENT, dp=1, minDist=sampling.px(C.DOOR_RADIUS_M[0]),
+        param1=C.DOOR_HOUGH_EDGE_THRESHOLD, param2=C.DOOR_HOUGH_VOTES,
+        minRadius=sampling.px(C.DOOR_RADIUS_M[0]), maxRadius=sampling.px(C.DOOR_RADIUS_M[1]),
+    )
+    return circles[0] / factor if circles is not None else ()
+
+
+def _mask_samples(mask, points):
+    x, y = np.rint(points).astype(np.int32).T
+    valid = (x >= 0) & (x < mask.shape[1]) & (y >= 0) & (y < mask.shape[0])
+    values = np.zeros(len(points), dtype=bool)
+    values[valid] = mask[y[valid], x[valid]] != 0
+    return values
+
+
+def _chords(center, radius, angle, ink_near, wall_near, scale, require_leaf):
+    arc_angles = np.radians(np.linspace(*C.DOOR_ARC_INSIDE_ANGLES_DEG, C.DOOR_ARC_SAMPLES))
+    reach = scale.px(C.DOOR_JAMB_REACH_M)
+    for quadrant in range(4):
+        theta = angle + quadrant * math.pi / 2
+        directions = np.column_stack((np.cos(theta + arc_angles), np.sin(theta + arc_angles)))
+        if _mask_samples(ink_near, center + radius * directions).mean() < C.DOOR_ARC_MIN_SHARE:
+            continue
+        for chord_angle, leaf_angle in ((theta, theta + math.pi / 2), (theta + math.pi / 2, theta)):
+            if require_leaf and not _leaf_supported(center, radius, leaf_angle, ink_near):
+                continue
+            direction = np.array([math.cos(chord_angle), math.sin(chord_angle)])
+            jambs = center + np.array([-reach, radius + reach])[:, None] * direction
+            midpoint = center + radius / 2 * direction
+            if _mask_samples(wall_near, jambs).all() and not _mask_samples(wall_near, midpoint[None, :])[0]:
+                yield np.rint(jambs).astype(int)
+
+
+def _leaf_supported(center, radius, angle, ink_near):
+    direction = np.array([math.cos(angle), math.sin(angle)])
+    fractions = np.linspace(0, 1, C.DOOR_ARC_SAMPLES + 2)[1:-1]
+    positions = center + radius * fractions[:, None] * direction
+    return _mask_samples(ink_near, positions).mean() >= C.DOOR_LEAF_MIN_SHARE
+
+
+def swing_openings(ink: np.ndarray, walls: np.ndarray, scale: Scale, angles,
+                   *, require_leaf: bool = False) -> np.ndarray:
+    """Return bridge pixels for detected swing arcs with a pair of wall jambs."""
+    bridges = np.zeros_like(walls, dtype=np.uint8)
+    circles = _circles(ink, scale)
+    if not len(circles):
+        return bridges
+    arc_tolerance = scale.px(C.DOOR_ARC_TOL_M)
+    jamb_tolerance = scale.px(C.DOOR_JAMB_SUPPORT_M)
+    ink_near = cv2.dilate(ink, np.ones((2 * arc_tolerance + 1,) * 2, np.uint8))
+    wall_near = cv2.dilate(walls, np.ones((2 * jamb_tolerance + 1,) * 2, np.uint8))
+    for x, y, radius in circles:
+        for angle in angles or (0.0,):
+            chords = _chords(np.array([x, y]), radius, angle, ink_near, wall_near, scale, require_leaf)
+            for first, second in chords:
+                cv2.line(bridges, tuple(first), tuple(second), 1, scale.px(C.DOOR_BRIDGE_THICK_M))
+    return bridges & (walls == 0)

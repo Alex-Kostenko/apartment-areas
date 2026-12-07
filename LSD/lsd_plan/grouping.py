@@ -180,3 +180,39 @@ def refine_groups(groups, room_areas_m2, labels, graph, scale: Scale):
     attached = attach_fragments(split, room_areas_m2, bounds, graph)
     joined = attach_fragments(attached, room_areas_m2, bounds, graph, minimum=FRAGMENT_M2, cap=float("inf"))
     return split_oversized(joined, room_areas_m2, bounds, graph)
+
+
+def _interior_links(bounds, graph, areas):
+    pairs = set(bounds) | {(_pair(a, b)) for a in areas for b in graph.get(a, ()) if b in areas}
+    for a, b in pairs:
+        if a not in areas or b not in areas:
+            continue
+        edge = bounds.get((a, b), Boundary(0.0, 0.0))
+        opened = b in graph.get(a, ())
+        if opened or (edge.length_m >= BOUNDARY_MIN_LEN_M and edge.thick_m < PARTY_WALL_M):
+            yield (not opened, -edge.length_m, edge.thick_m, a, b)
+
+
+def group_interior(anchors, areas, labels, walls, graph, scale):
+    """Join door-linked rooms first, then use the longest non-structural boundaries.
+
+    Each populated living room anchors its own group. Retain disconnected rooms
+    as separate groups when a boundary cannot establish their ownership.
+    """
+    bounds = room_boundaries(np.where(walls, 0, labels) if walls is not None else labels, scale)
+    owners = {room: room for room in areas}
+    members = {room: [room] for room in areas}
+    sizes = dict(areas)
+    for _, _, _, a, b in sorted(_interior_links(bounds, graph, areas)):
+        first, second = owners[a], owners[b]
+        if first == second or (first in anchors and second in anchors):
+            continue
+        if sizes[first] + sizes[second] > APARTMENT_MAX_M2:
+            continue
+        if second in anchors:
+            first, second = second, first
+        for room in members[second]:
+            owners[room] = first
+        members[first].extend(members.pop(second))
+        sizes[first] += sizes.pop(second)
+    return [(tuple(sorted(rooms)), False) for rooms in members.values() if rooms]

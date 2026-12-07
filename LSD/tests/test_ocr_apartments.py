@@ -198,3 +198,26 @@ def test_party_wall_requires_comparable_contact_on_both_sides():
     balanced[1:8, :4] = 1
     rooms = RoomMap(balanced, rooms.exterior, 2)
     assert adjacency(rooms, balanced == 0, Scale(10), openings, party_walls=party_walls) == joined
+
+
+def test_floor_caption_parsing_ignores_window_areas():
+    words = [_word("BF:", 1), _word("13,9", 4), _word("m", 7), _word("²", 10),
+             _word("FF:2.5m2", 1, 10), _word("B.F.7.2m²", 1, 15)]
+    assert ocr.floor_areas(words) == [13.9, 7.2]
+    assert ocr.parse_printed_area("F.F. 14.0 m²") is None
+
+
+def test_floor_plan_keeps_private_lobby_and_room_with_outdoor_caption():
+    labels = np.zeros((30, 106), dtype=np.int32)
+    labels[:, :30] = 1
+    labels[:, 31:51] = 2
+    labels[:, 53:78] = 3
+    labels[:, 82:] = 4
+    walls = labels == 0
+    words = [_word("Wohnzimmer", 2), _word("Vorplatz", 36), _word("Zimmer", 56),
+             _word("Balkon", 59), _word("Geschosspodest", 89)]
+    rooms = RoomMap(labels, np.zeros_like(walls), 4)
+    apartments, owner, _ = group_apartments(rooms, words, Scale(10), "en", wall_mask=walls,
+                                            openings=np.zeros_like(walls), floor_captions=True)
+    assert [apt.room_ids for apt in apartments] == [(1, 2, 3)]
+    assert np.all(owner[labels == 4] == -1)

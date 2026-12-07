@@ -55,3 +55,16 @@ def test_refine_skipped_when_no_group_is_plausible_apartment():
     areas = {1: 3.0, 2: 3.0}
     groups = [((1,), False), ((2,), False)]
     assert refine_groups(groups, areas, _labels(), {}, Scale(10)) == groups
+
+
+def test_boundary_fallback_keeps_isolated_rooms_and_prefers_nonstructural_contact():
+    from lsd_plan.grouping import group_interior
+
+    labels = np.zeros((100, 100), dtype=np.int32)
+    labels[:50, :24] = 1
+    labels[:50, 25:65] = 2
+    labels[:50, 69:] = 3
+    labels[80:, 25:65] = 4
+    areas = {1: 55.0, 2: 14.0, 3: 60.0, 4: 3.0}
+    groups = group_interior({1, 3}, areas, labels, labels == 0, {}, Scale(10))
+    assert sorted(rooms for rooms, _ in groups) == [(1, 2), (3,), (4,)]

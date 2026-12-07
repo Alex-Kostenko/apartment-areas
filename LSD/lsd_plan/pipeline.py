@@ -7,11 +7,12 @@ import time
 
 import numpy as np
 
-from .apartments import group_apartments
+from . import config as C
+from .apartments import group_apartments, mixed_outdoor_rooms
 from .fill import clean_fill_edges, fill_pockets, finalize
 from .ink import ink_map
 from .messages import msg
-from .ocr import run_ocr
+from .ocr import has_floor_prefix, run_ocr
 from .options import AnalyzeOptions
 from .orientation import dominant_angles
 from .pairs import bands_mask, find_wall_bands
@@ -21,7 +22,7 @@ from .rooms import find_rooms
 from .segments import detect_segments
 from .stairs import detect_stairs
 from .types import AnalysisResult
-from .walls import wall_masks
+from .walls import color_linework, extend_openings, faint_linework, swing_openings, wall_masks
 
 
 def analyze_bytes(data: bytes, filename: str, options: AnalyzeOptions) -> AnalysisResult:
@@ -59,12 +60,19 @@ def analyze_path(path: str, options: AnalyzeOptions) -> AnalysisResult:
         walls |= stairs
         openings = openings & (stairs == 0)
         warnings.append(msg(options.locale, "warn_stairs_found"))
-    rooms = finalize(find_rooms(walls, scale, band_mask, angles=angles), walls, band_mask, scale)
     words = run_ocr(plan.rgb, scale=scale) if options.ocr else []
     if options.ocr and not words:
         warnings.append(msg(options.locale, "warn_no_ocr"))
+    floor_captions = sum(has_floor_prefix(word.text) for word in words) >= C.FLOOR_PLAN_MIN_CAPTIONS
+    rooms = find_rooms(walls, scale, band_mask, angles=angles)
+    enhanced, openings = _enhance_walls(plan, ink, walls, openings, rooms, angles, stairs, words, floor_captions)
+    if np.any(enhanced != walls):
+        walls = enhanced
+        rooms = find_rooms(walls, scale, band_mask, angles=angles)
+    rooms = finalize(rooms, walls, band_mask, scale)
     apartments, owner, notes = group_apartments(
         rooms, words, scale, options.locale, openings=openings, wall_mask=walls, stair_mask=stairs,
+        floor_captions=floor_captions,
     )
     warnings.extend(notes)
     if not apartments:
@@ -78,3 +86,20 @@ def analyze_path(path: str, options: AnalyzeOptions) -> AnalysisResult:
         extra={"angles_deg": [float(np.degrees(a)) for a in angles], "bands": len(bands),
                "stair_runs": stair_count},
     )
+
+
+def _enhance_walls(plan, ink, walls, openings, rooms, angles, stairs, words, floor_captions):
+    colored = color_linework(plan.rgb, plan.scale, angles)
+    if colored is None:
+        mixed = mixed_outdoor_rooms(rooms, words)
+        if mixed.any():
+            colored = faint_linework(plan.gray, plan.scale, angles) & mixed
+    if colored is not None:
+        # Keep the faint-line pass inside existing room contours so dimensions
+        # and drawing annotations cannot introduce new exterior enclosures.
+        walls, added_openings = extend_openings(walls, colored & (rooms.labels > 0), plan.scale, angles)
+        openings = openings | added_openings
+    swing = swing_openings(ink, walls & ~openings, plan.scale, angles,
+                           require_leaf=not floor_captions)
+    swing &= stairs == 0
+    return walls | swing, openings | swing

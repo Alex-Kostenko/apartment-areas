@@ -24,6 +24,9 @@ from .types import Scale, Word
 
 APARTMENT_ID_RE = re.compile(r"^A\d{1,3}$", re.ASCII)
 _AREA_RE = re.compile(r"(?<![\w.,-])(\d+(?:[.,]\d+)?)\s*m\s*[2²](?!\w)", re.IGNORECASE)
+_FLOOR_PREFIX = re.compile(r"^[^\w]*b\.?f\.?\s*[:;]?\s*(?=$|\d|\s)", re.I)
+_WINDOW_PREFIX = re.compile(r"^[^\w]*f\.?f\.?\s*[:;]?\s*(?=$|\d|\s)", re.I)
+_FLOOR_NUMBER = re.compile(r"^(\d+(?:[.,]\d+)?)(?=\s*m|\s*$)", re.I)
 _LOG = logging.getLogger(__name__)
 
 
@@ -131,5 +134,61 @@ def is_outdoor(word: Word | str) -> bool:
 
 
 def parse_printed_area(text: str) -> float | None:
+    if _WINDOW_PREFIX.match(text.strip()):
+        return None
     match = _AREA_RE.search(text)
     return float(match[1].replace(",", ".")) if match else None
+
+
+def has_floor_prefix(text: str) -> bool:
+    return bool(_FLOOR_PREFIX.match(text.strip()))
+
+
+def is_living(word: Word) -> bool:
+    return _matches(word, ("wohnen", "wohnzimmer", "living"))
+
+
+def is_private(word: Word) -> bool:
+    return is_kitchen(word) or is_living(word) or _matches(
+        word, ("zimmer", "esszimmer", "studio", "entree", "bad", "wc"),
+    )
+
+
+def is_shared_landing(word: Word) -> bool:
+    return _matches(word, ("treppenhaus", "geschosspodest", "podest", "hausgang", "lift", "stairs"))
+
+
+def _area_line(words, start):
+    first = words[start]
+    line = [first.text]
+    previous = first
+    for other in words[start + 1:]:
+        if min(first.y1, other.y1) <= max(first.y0, other.y0):
+            continue
+        if other.x0 - previous.x1 > C.OCR_AREA_TOKEN_GAP_HEIGHT_RATIO * (first.y1 - first.y0):
+            break
+        if other.x0 < previous.x1:
+            continue
+        line.append(other.text)
+        previous = other
+    return " ".join(line)
+
+
+def floor_areas(words: list[Word]) -> list[float]:
+    """Read BF values once per caption, including split tokens and missing units."""
+    ordered = sorted(words, key=lambda word: word.x0)
+    areas = []
+    for index, word in enumerate(ordered):
+        if not has_floor_prefix(word.text):
+            continue
+        line = _area_line(ordered, index).strip()
+        prefix = _FLOOR_PREFIX.match(line)
+        number = _FLOOR_NUMBER.match(line[prefix.end():])
+        if number:
+            token = number[1].replace(",", ".")
+            value = float(token)
+            if "." not in token and value > C.MAX_UNPUNCTUATED_FLOOR_M2:
+                value /= 10
+            if value > 0:
+                areas.append(value)
+    return areas
