@@ -52,6 +52,18 @@ def _morph_pair(mask, kernel, first, second):
 def wall_mask(ink: np.ndarray, band_mask: np.ndarray, scale: Scale,
               angles: Iterable[float]) -> np.ndarray:
     """Union structural ink and bands, closing gaps along wall angles in radians."""
+    return wall_masks(ink, band_mask, scale, angles)[0]
+
+
+def opening_mask(ink: np.ndarray, band_mask: np.ndarray, scale: Scale,
+                 angles: Iterable[float]) -> np.ndarray:
+    """Return only the pixels added by directional closing."""
+    return wall_masks(ink, band_mask, scale, angles)[1]
+
+
+def wall_masks(ink: np.ndarray, band_mask: np.ndarray, scale: Scale,
+               angles: Iterable[float]) -> tuple[np.ndarray, np.ndarray]:
+    """Build the wall and opening masks together to reuse the directional closing."""
     if ink.shape != band_mask.shape:
         raise ValueError("ink and band_mask must have the same shape")
     base = structural_walls(ink, scale) | (band_mask != 0)
@@ -66,4 +78,4 @@ def wall_mask(ink: np.ndarray, band_mask: np.ndarray, scale: Scale,
         aligned = _morph_pair(base, _line_kernel(angle, support), cv2.erode, cv2.dilate)
         closed = _morph_pair(aligned, _line_kernel(angle, gap), cv2.dilate, cv2.erode)
         result |= closed
-    return result
+    return result, result & (base == 0)

@@ -121,3 +121,52 @@ def test_fallback_ids_sorted_by_position_and_localized_warnings():
     assert apartments == []
     assert np.all(owner == -1)
     assert msg("en", "warn_no_apartments") in warnings
+
+
+def test_door_components_split_kitchens_and_join_tiny_rooms():
+    labels = np.zeros((20, 76), dtype=np.int32)
+    labels[:, :16] = 1
+    labels[:, 17:27] = 2  # 2 m²
+    labels[:, 28:44] = 3
+    labels[:, 45:61] = 4
+    labels[:5, 62:64] = 5  # exterior label next to an opening
+    openings = np.zeros_like(labels, dtype=bool)
+    openings[5:14, [16, 27]] = True
+    openings[2:4, 61] = True
+    rooms = RoomMap(labels, labels == 5, 5)
+    scale = Scale(10)
+    snapshot = openings.copy()
+    expected = {1: {2}, 2: {1, 3}, 3: {2}, 4: set()}
+    assert adjacency(rooms, None, scale, openings) == expected
+    words = [_word("Küche", 2), _word("Kitchen", 30)]
+    apartments, owner, _ = group_apartments(rooms, words, scale, "en", openings)
+    assert [(apt.room_ids, apt.area_m2) for apt in apartments] == [
+        ((1, 2), 5.2), ((3,), 3.2), ((4,), 3.2),
+    ]
+    assert np.all(owner[labels == 2] == owner[labels == 1][0])
+    assert np.all(owner[labels == 5] == -1)
+    assert np.array_equal(openings, snapshot)
+
+
+def test_distinct_openings_are_not_joined_by_dilation():
+    labels = np.zeros((10, 10), dtype=np.int32)
+    labels[:, :4] = 1
+    labels[:, 6:] = 2
+    openings = np.zeros_like(labels, dtype=bool)
+    openings[4, 4] = openings[6, 5] = True
+    rooms = RoomMap(labels, np.zeros_like(openings), 2)
+    assert adjacency(rooms, None, Scale(10), openings) == {1: set(), 2: set()}
+    assert adjacency(rooms, None, Scale(10), np.zeros_like(openings)) == {1: set(), 2: set()}
+
+
+def test_opening_contact_cannot_dilate_through_party_wall():
+    labels = np.zeros((12, 20), dtype=np.int32)
+    labels[:, :8] = 1
+    labels[:, 10:] = 2
+    openings = np.zeros_like(labels, dtype=bool)
+    openings[4:8, 8] = True
+    walls = labels == 0
+    rooms = RoomMap(labels, np.zeros_like(openings), 2)
+    assert adjacency(rooms, walls, Scale(50), openings) == {1: set(), 2: set()}
+    openings[4:8, 9] = True
+    assert adjacency(rooms, walls, Scale(50), openings) == {1: {2}, 2: {1}}

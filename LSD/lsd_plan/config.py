@@ -58,3 +58,11 @@ SEG_TILE_TRIGGER_PX = 3072
 ANGLE_PEAK_WINDOW_DEG = 3.0       # півширина піка при уточненні/придушенні
 PAIR_INK_MAX_FRAC = 0.15          # частка чорнила посеред смуги, вище — не порожня стіна
 STRUCTURAL_OPEN_M = 0.03          # лише прибирає крапки; стіни скану — тонкі контури
+
+# --- exterior leak recovery ---
+EXTERIOR_SEAL_M = 0.65
+EXTERIOR_MAX_M2 = 200.0
+EXTERIOR_MIN_COMPACTNESS = 0.50   # occupied fraction of the bounding box
+
+OPENING_ROOM_TOUCH_M = 0.06       # dilation radius for opening contact with room labels
+TINY_ROOM_M2 = 3.0

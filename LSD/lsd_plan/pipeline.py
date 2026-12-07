@@ -20,7 +20,7 @@ from .render import render_overlay
 from .rooms import find_rooms
 from .segments import detect_segments
 from .types import AnalysisResult
-from .walls import wall_mask as build_wall_mask
+from .walls import wall_masks
 
 
 def analyze_bytes(data: bytes, filename: str, options: AnalyzeOptions) -> AnalysisResult:
@@ -50,12 +50,14 @@ def analyze_path(path: str, options: AnalyzeOptions) -> AnalysisResult:
     partitions = [b for b in bands if b.kind == "partition"]
     band_mask = bands_mask(bands, plan.gray.shape)
     white_mask = bands_mask(partitions, plan.gray.shape)
-    walls = build_wall_mask(ink, band_mask, scale, angles)
-    rooms = finalize(find_rooms(walls, scale, band_mask), walls, band_mask, scale)
+    walls, openings = wall_masks(ink, band_mask, scale, angles)
+    rooms = finalize(find_rooms(walls, scale, band_mask, angles=angles), walls, band_mask, scale)
     words = run_ocr(plan.rgb, scale=scale) if options.ocr else []
     if options.ocr and not words:
         warnings.append(msg(options.locale, "warn_no_ocr"))
-    apartments, owner, notes = group_apartments(rooms, words, scale, options.locale)
+    apartments, owner, notes = group_apartments(
+        rooms, words, scale, options.locale, openings=openings, wall_mask=walls,
+    )
     warnings.extend(notes)
     if not apartments:
         warnings.append(msg(options.locale, "warn_no_apartments"))
