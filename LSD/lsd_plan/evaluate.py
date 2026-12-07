@@ -48,19 +48,31 @@ def _bbox(mask: np.ndarray, pad: int) -> tuple:
             min(mask.shape[1], xs.max() + pad))
 
 
-def evaluate(pred_rgb: np.ndarray, pred_gray: np.ndarray, ref_rgb: np.ndarray, roi_pad: int = 30) -> dict:
+def label_boxes(rgb: np.ndarray) -> np.ndarray:
+    """Білі прямокутники підписів на зразку: не частина заливки, тому з порівняння виключаються."""
+    white = (rgb.min(axis=2) >= 250).astype(np.uint8)
+    boxes = cv2.morphologyEx(white, cv2.MORPH_OPEN, cv2.getStructuringElement(cv2.MORPH_RECT, (25, 9)))
+    return cv2.dilate(boxes, np.ones((5, 5), np.uint8)) > 0
+
+
+def evaluate(pred_rgb: np.ndarray, pred_gray: np.ndarray, ref_rgb: np.ndarray, roi_pad: int = 30,
+             pred_painted: np.ndarray = None) -> dict:
     """IoU до й після вирівнювання, лише в охоплюючому прямокутнику еталона (еталон може покривати частину плану)."""
     h, w = pred_gray.shape
     ref = cv2.resize(ref_rgb, (w, h), interpolation=cv2.INTER_AREA)
     ref_gray = cv2.cvtColor(ref, cv2.COLOR_RGB2GRAY)
-    pred_mask, ref_mask = painted_mask(pred_rgb), painted_mask(ref)
+    pred_mask = painted_mask(pred_rgb) if pred_painted is None else pred_painted.astype(bool)
+    ref_mask = painted_mask(ref)
+    skip = label_boxes(ref)
     warp = align_ecc(ink_of(ref_gray), ink_of(pred_gray))
-    if warp is None:
-        y0, y1, x0, x1 = _bbox(ref_mask, roi_pad)
-        raw = iou(pred_mask[y0:y1, x0:x1], ref_mask[y0:y1, x0:x1])
-        return {"iou_raw": raw, "iou": raw, "aligned": False}
-    aligned = cv2.warpAffine(ref_mask.astype(np.uint8), warp, (w, h), flags=cv2.INTER_NEAREST + cv2.WARP_INVERSE_MAP) > 0
+    if warp is not None:
+        flags = cv2.INTER_NEAREST + cv2.WARP_INVERSE_MAP
+        ref_mask = cv2.warpAffine(ref_mask.astype(np.uint8), warp, (w, h), flags=flags) > 0
+        skip = cv2.warpAffine(skip.astype(np.uint8), warp, (w, h), flags=flags) > 0
+    keep = ~skip
     y0, y1, x0, x1 = _bbox(ref_mask, roi_pad)
-    raw = iou(pred_mask[y0:y1, x0:x1], ref_mask[y0:y1, x0:x1])
-    y0, y1, x0, x1 = _bbox(aligned, roi_pad)
-    return {"iou_raw": raw, "iou": iou(pred_mask[y0:y1, x0:x1], aligned[y0:y1, x0:x1]), "aligned": True}
+    raw_ref = painted_mask(ref)
+    ry0, ry1, rx0, rx1 = _bbox(raw_ref, roi_pad)
+    raw = iou((pred_mask & ~label_boxes(ref))[ry0:ry1, rx0:rx1], (raw_ref & ~label_boxes(ref))[ry0:ry1, rx0:rx1])
+    value = iou((pred_mask & keep)[y0:y1, x0:x1], (ref_mask & keep)[y0:y1, x0:x1])
+    return {"iou_raw": raw, "iou": value, "aligned": warp is not None}

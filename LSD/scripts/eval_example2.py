@@ -49,7 +49,7 @@ def main() -> int:
     result = analyze_path(str(src), AnalyzeOptions())
     colored = cv2.cvtColor(cv2.imdecode(np.frombuffer(result.colored_png, np.uint8), 1), cv2.COLOR_BGR2RGB)
     ref = render_reference(plan.gray.shape[1], plan.gray.shape[0])
-    scores = evaluate(colored, plan.gray, ref)
+    scores = evaluate(colored, plan.gray, ref, pred_painted=result.owner >= 0)
     areas = {a.id: round(a.area_m2, 1) for a in result.apartments}
     errors = {k: round(areas[k] / v - 1, 3) for k, v in PRINTED.items() if k in areas}
     matched = match_areas([a.area_m2 for a in result.apartments], PRINTED)
