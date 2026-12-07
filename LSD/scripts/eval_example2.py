@@ -22,6 +22,18 @@ PRINTED = {"A1": 105.0, "A2": 87.6, "A3": 50.7, "A4": 55.1, "A5": 64.4, "A6": 62
            "A9": 80.8, "A10": 60.9, "A11": 80.7, "A12": 78.0, "A13": 115.2, "A14": 61.0, "A15": 80.0}
 
 
+def match_areas(measured: list, printed: dict, tol: float = 0.15) -> list:
+    """Greedy one-to-one matching of measured areas to printed ones, smallest relative error first."""
+    pairs = sorted((abs(m / v - 1), i, k) for i, m in enumerate(measured) for k, v in printed.items())
+    used_m, used_p, matched = set(), set(), []
+    for err, i, k in pairs:
+        if err <= tol and i not in used_m and k not in used_p:
+            used_m.add(i)
+            used_p.add(k)
+            matched.append({"printed": k, "measured": round(measured[i], 1), "rel_error": round(err, 3)})
+    return matched
+
+
 def render_reference(width: int, height: int) -> np.ndarray:
     doc = fitz.open(str(SAMPLES / "example2_reference.pdf"))
     page = doc[0]
@@ -40,10 +52,12 @@ def main() -> int:
     scores = evaluate(colored, plan.gray, ref)
     areas = {a.id: round(a.area_m2, 1) for a in result.apartments}
     errors = {k: round(areas[k] / v - 1, 3) for k, v in PRINTED.items() if k in areas}
-    report = {"iou": scores, "apartments": len(result.apartments), "areas": areas, "rel_error": errors,
+    matched = match_areas([a.area_m2 for a in result.apartments], PRINTED)
+    report = {"iou": scores, "apartments": len(result.apartments), "matched": len(matched),
+              "matches": matched, "areas": areas, "rel_error": errors,
               "seconds": round(result.seconds, 1)}
     (ROOT / "reports" / "example2.json").write_text(json.dumps(report, indent=2))
-    sys.stdout.write(json.dumps({k: report[k] for k in ("iou", "apartments", "seconds")}) + "\n")
+    sys.stdout.write(json.dumps({k: report[k] for k in ("iou", "apartments", "matched", "seconds")}) + "\n")
     return 0
 
 

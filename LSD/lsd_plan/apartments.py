@@ -5,70 +5,16 @@ from collections import defaultdict, deque
 import colorsys
 from math import hypot, sqrt
 
-import cv2
 import numpy as np
 
-from .config import (MIN_ROOM_M2, OCR_AREA_TOKEN_GAP_HEIGHT_RATIO, OPENING_MAX_M,
-                     OPENING_ROOM_TOUCH_M, PRINTED_AREA_REL_TOL, TINY_ROOM_M2)
+from .adjacency import adjacency  # noqa: F401  (re-exported)
+from .grouping import refine_groups
+from .config import (MIN_ROOM_M2, OCR_AREA_TOKEN_GAP_HEIGHT_RATIO, PRINTED_AREA_REL_TOL,
+                     TINY_ROOM_M2)
 from .messages import msg
 from .ocr import APARTMENT_ID_RE, is_common, is_kitchen, is_outdoor, parse_printed_area
+from .stairs import exclude_stair_rooms
 from .types import Apartment, RoomMap, Scale, Word
-
-
-def adjacency(rooms: RoomMap, wall_mask: np.ndarray | None, scale: Scale,
-              openings: np.ndarray | None = None) -> dict[int, set[int]]:
-    """Connect rooms via shared openings, with legacy gap matching when omitted."""
-    labels = np.where(rooms.exterior, -1, rooms.labels)
-    graph = {int(label): set() for label in np.unique(labels) if label > 0}
-    if openings is not None:
-        return _opening_edges(labels, openings, wall_mask, scale, graph)
-    if wall_mask is not None:
-        labels[(labels == 0) & (wall_mask != 0)] = -1
-    max_gap = OPENING_MAX_M * scale.px_per_m
-    if not labels.size:
-        return graph
-    for raster in (labels, labels.T):
-        # Only the endpoints of nonzero runs can face a different room.
-        transitions = raster[:, 1:] != raster[:, :-1]
-        edges = np.zeros(raster.shape, dtype=bool)
-        edges[:, 1:] = transitions
-        edges[:, :-1] |= transitions
-        rows, cols = np.nonzero(edges & (raster != 0))
-        values = raster[rows, cols]
-        left, right = values[:-1], values[1:]
-        facing = (
-            (rows[:-1] == rows[1:]) & (np.diff(cols) - 1 <= max_gap)
-            & (left > 0) & (right > 0) & (left != right)
-        )
-        for first, second in np.unique(np.column_stack((left[facing], right[facing])), axis=0):
-            graph[int(first)].add(int(second))
-            graph[int(second)].add(int(first))
-    return graph
-
-
-def _opening_edges(labels, openings, walls, scale, graph):
-    if openings.shape != labels.shape:
-        raise ValueError("openings and room labels must have the same shape")
-    if not openings.size:
-        return graph
-    _, components, stats, _ = cv2.connectedComponentsWithStats(
-        (openings != 0).astype(np.uint8), connectivity=8
-    )
-    reach = scale.px(OPENING_ROOM_TOUCH_M)
-    kernel = cv2.getStructuringElement(cv2.MORPH_CROSS, (3, 3))
-    height, width = labels.shape
-    for component, (x, y, w, h, _) in enumerate(stats[1:], 1):
-        area = np.s_[max(0, y - reach):min(height, y + h + reach),
-                     max(0, x - reach):min(width, x + w + reach)]
-        mask = (components[area] == component).astype(np.uint8)
-        passable = 1 if walls is None else (walls[area] == 0) | (mask != 0)
-        for _ in range(reach):
-            mask = cv2.dilate(mask, kernel) & passable
-        touching = np.unique(labels[area][mask != 0])
-        neighbors = {int(room) for room in touching if room > 0}
-        for room in neighbors:
-            graph[room].update(neighbors - {room})
-    return graph
 
 
 def _center(word: Word) -> tuple[float, float]:
@@ -216,23 +162,28 @@ def _apartments(groups, geometry, labels, words, words_by_room, kitchens, scale,
 def group_apartments(
     rooms: RoomMap, words: list[Word], scale: Scale, locale: str,
     openings: np.ndarray | None = None, wall_mask: np.ndarray | None = None,
+    stair_mask: np.ndarray | None = None,
 ) -> tuple[list[Apartment], np.ndarray, list[str]]:
     """Group rooms, returning apartments, zero-based ownership and localized warnings."""
-    labels = np.where(rooms.exterior, 0, rooms.labels)
+    labels = exclude_stair_rooms(np.where(rooms.exterior, 0, rooms.labels), stair_mask)
     words_by_room = _room_words(labels, words)
     graph = adjacency(rooms, wall_mask, scale, openings)
-    eligible = graph.keys() - {
+    geometry = _room_geometry(labels)
+    eligible = (graph.keys() & set(np.flatnonzero(geometry[0]))) - {
         room for room, tokens in words_by_room.items()
         if any(is_common(word) or is_outdoor(word) for word in tokens)
     }
     kitchens = {room for room in eligible if any(map(is_kitchen, words_by_room.get(room, ())))}
-    geometry = _room_geometry(labels)
     minimum_area = (TINY_ROOM_M2 if openings is not None else MIN_ROOM_M2) * scale.px_per_m**2
     groups = [
         (group, split) for group, split in _groups(graph, eligible, kitchens)
         if (openings is not None and kitchens.intersection(group))
         or sum(geometry[0][room] for room in group) >= minimum_area
     ]
+    if openings is not None:
+        room_m2 = {r: float(geometry[0][r]) / scale.px_per_m**2 for r in eligible}
+        groups = [g for g in refine_groups(groups, room_m2, labels, graph, scale)
+                  if kitchens.intersection(g[0]) or sum(geometry[0][r] for r in g[0]) >= minimum_area]
     apartments, owner = _apartments(groups, geometry, labels, words, words_by_room, kitchens, scale, locale)
     warnings = []
     if not words:

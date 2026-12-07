@@ -66,3 +66,33 @@ EXTERIOR_MIN_COMPACTNESS = 0.50   # occupied fraction of the bounding box
 
 OPENING_ROOM_TOUCH_M = 0.06       # dilation radius for opening contact with room labels
 TINY_ROOM_M2 = 3.0
+
+# --- stairs ---
+STAIR_TREAD_FRAGMENT_MIN_M = 0.25
+STAIR_TREAD_WIDTH_MIN_M = 0.9
+STAIR_TREAD_WIDTH_MAX_M = 1.65
+STAIR_TREAD_PITCH_MIN_M = 0.25
+STAIR_TREAD_PITCH_MAX_M = 0.35
+STAIR_TREAD_PITCH_STEP_M = 0.01
+STAIR_TREAD_POSITION_TOL_M = 0.075
+STAIR_TREAD_ALIGNMENT_M = 0.65
+STAIR_TREAD_COUNT_MIN = 7
+STAIR_TREAD_COUNT_MAX = 18
+STAIR_RUN_SIDE_PAD_M = 0.22
+STAIR_LANDING_PAD_M = 0.85
+STAIR_COMMON_SHARE = 0.5
+STAIR_RUN_DUPLICATE_SHARE = 0.5
+
+# --- apartment grouping plausibility ---
+APARTMENT_MIN_M2 = 30.0           # smaller groups are fragments to attach to a neighbour
+APARTMENT_MAX_M2 = 130.0          # larger groups are split along the thickest walls
+FRAGMENT_M2 = 8.0                 # fragments this small may cross even a party wall
+PARTY_WALL_M = 0.30               # median wall thickness at or above this separates flats
+SPLIT_MIN_THICK_M = 0.20          # only walls at least this thick may be cut when splitting
+BOUNDARY_MAX_GAP_M = 0.8          # rooms facing each other across a wall run shorter than this
+BOUNDARY_MIN_LEN_M = 0.3          # shared boundary shorter than this is a corner touch
+STAIR_TREAD_GAP_TOL_M = 0.055
+STAIR_PAIRED_TREAD_COUNT_MIN = 5
+STAIR_PAIRED_RUN_MIN_OFFSET_M = 0.85
+STAIR_PAIRED_RUN_MAX_OFFSET_M = 1.55
+STAIR_PAIRED_RUN_END_TOL_M = 0.5
