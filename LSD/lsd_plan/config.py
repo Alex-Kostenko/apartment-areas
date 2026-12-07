@@ -32,3 +32,28 @@ WINDOW_LINES = 4
 DEFAULT_PAPER_SCALE = 100.0
 RENDER_PX_PER_M = 70.0            # растеризація PDF ≈ 70 px/м на папері 1:100
 MAX_UPLOAD_BYTES = 50 * 1024 * 1024
+
+# --- OCR, grouping and overlays ---
+OCR_TIMEOUT_SECONDS = 30
+OCR_LABEL_SIMILARITY = 0.78
+OCR_AREA_TOKEN_GAP_HEIGHT_RATIO = 2.0
+PRINTED_AREA_REL_TOL = 0.10
+OVERLAY_ALPHA = 0.35
+
+# --- plan ingestion, ink cleanup, and exterior ---
+ASSUMED_RASTER_DPI = 150.0
+INK_MIN_COMPONENT_PX = 3
+INK_ADAPTIVE_BLOCK_PX = 31
+INK_ADAPTIVE_CONTRAST = 5
+OUTSIDE_MAX_SHARE = 0.80
+
+# --- додано segments/orientation/pairs ---
+LINE_GAP_M = 0.16                 # розрив лінії (скан), який склеюємо
+SPECKLE_SHORT_M = 0.45            # відрізки коротші за це — кандидати в «крапки»
+SPECKLE_CELL_M = 0.4              # комірка підрахунку щільності
+SPECKLE_MIN_COUNT = 10            # стільки коротких у 3x3 комірках — шум
+SEG_TILE_PX = 2048                # плитка для LSD на великих кадрах
+SEG_TILE_OVERLAP_PX = 96
+SEG_TILE_TRIGGER_PX = 3072
+ANGLE_PEAK_WINDOW_DEG = 3.0       # півширина піка при уточненні/придушенні
+PAIR_INK_MAX_FRAC = 0.15          # частка чорнила посеред смуги, вище — не порожня стіна
