@@ -40,15 +40,27 @@ def iou(pred: np.ndarray, ref: np.ndarray) -> float:
     return float(np.logical_and(pred, ref).sum() / union) if union else 1.0
 
 
-def evaluate(pred_rgb: np.ndarray, pred_gray: np.ndarray, ref_rgb: np.ndarray) -> dict:
-    """Повертає IoU до й після вирівнювання. ref_rgb масштабується до розміру pred."""
+def _bbox(mask: np.ndarray, pad: int) -> tuple:
+    ys, xs = np.nonzero(mask)
+    if len(ys) == 0:
+        return (0, mask.shape[0], 0, mask.shape[1])
+    return (max(0, ys.min() - pad), min(mask.shape[0], ys.max() + pad), max(0, xs.min() - pad),
+            min(mask.shape[1], xs.max() + pad))
+
+
+def evaluate(pred_rgb: np.ndarray, pred_gray: np.ndarray, ref_rgb: np.ndarray, roi_pad: int = 30) -> dict:
+    """IoU до й після вирівнювання, лише в охоплюючому прямокутнику еталона (еталон може покривати частину плану)."""
     h, w = pred_gray.shape
     ref = cv2.resize(ref_rgb, (w, h), interpolation=cv2.INTER_AREA)
     ref_gray = cv2.cvtColor(ref, cv2.COLOR_RGB2GRAY)
     pred_mask, ref_mask = painted_mask(pred_rgb), painted_mask(ref)
-    raw = iou(pred_mask, ref_mask)
     warp = align_ecc(ink_of(ref_gray), ink_of(pred_gray))
     if warp is None:
+        y0, y1, x0, x1 = _bbox(ref_mask, roi_pad)
+        raw = iou(pred_mask[y0:y1, x0:x1], ref_mask[y0:y1, x0:x1])
         return {"iou_raw": raw, "iou": raw, "aligned": False}
-    aligned = cv2.warpAffine(ref_mask.astype(np.uint8), warp, (w, h), flags=cv2.INTER_NEAREST + cv2.WARP_INVERSE_MAP)
-    return {"iou_raw": raw, "iou": iou(pred_mask, aligned > 0), "aligned": True}
+    aligned = cv2.warpAffine(ref_mask.astype(np.uint8), warp, (w, h), flags=cv2.INTER_NEAREST + cv2.WARP_INVERSE_MAP) > 0
+    y0, y1, x0, x1 = _bbox(ref_mask, roi_pad)
+    raw = iou(pred_mask[y0:y1, x0:x1], ref_mask[y0:y1, x0:x1])
+    y0, y1, x0, x1 = _bbox(aligned, roi_pad)
+    return {"iou_raw": raw, "iou": iou(pred_mask[y0:y1, x0:x1], aligned[y0:y1, x0:x1]), "aligned": True}
