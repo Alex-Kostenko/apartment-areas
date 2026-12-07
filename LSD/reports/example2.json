@@ -1,104 +1,109 @@
 {
   "iou": {
-    "iou_raw": 0.7735335491547715,
-    "iou": 0.8262429560022314,
+    "iou_raw": 0.7855662816926526,
+    "iou": 0.8391097240473062,
     "aligned": true
   },
   "apartments": 14,
-  "matched": 12,
+  "matched": 13,
   "matches": [
     {
+      "printed": "A10",
+      "measured": 60.8,
+      "rel_error": 0.001
+    },
+    {
       "printed": "A2",
-      "measured": 87.4,
-      "rel_error": 0.002
-    },
-    {
-      "printed": "A14",
-      "measured": 61.3,
-      "rel_error": 0.005
-    },
-    {
-      "printed": "A8",
-      "measured": 62.1,
+      "measured": 87.1,
       "rel_error": 0.005
     },
     {
       "printed": "A6",
-      "measured": 63.4,
-      "rel_error": 0.014
-    },
-    {
-      "printed": "A1",
-      "measured": 103.1,
-      "rel_error": 0.018
-    },
-    {
-      "printed": "A7",
-      "measured": 85.6,
-      "rel_error": 0.038
+      "measured": 63.1,
+      "rel_error": 0.01
     },
     {
       "printed": "A5",
-      "measured": 67.4,
-      "rel_error": 0.047
+      "measured": 65.3,
+      "rel_error": 0.014
+    },
+    {
+      "printed": "A7",
+      "measured": 85.0,
+      "rel_error": 0.03
+    },
+    {
+      "printed": "A14",
+      "measured": 58.9,
+      "rel_error": 0.034
     },
     {
       "printed": "A9",
-      "measured": 86.0,
-      "rel_error": 0.064
-    },
-    {
-      "printed": "A13",
-      "measured": 124.9,
-      "rel_error": 0.084
-    },
-    {
-      "printed": "A12",
-      "measured": 70.5,
-      "rel_error": 0.097
+      "measured": 85.4,
+      "rel_error": 0.057
     },
     {
       "printed": "A11",
-      "measured": 88.7,
-      "rel_error": 0.1
+      "measured": 85.6,
+      "rel_error": 0.061
+    },
+    {
+      "printed": "A8",
+      "measured": 66.4,
+      "rel_error": 0.065
+    },
+    {
+      "printed": "A13",
+      "measured": 123.9,
+      "rel_error": 0.076
     },
     {
       "printed": "A15",
-      "measured": 89.8,
-      "rel_error": 0.123
+      "measured": 88.4,
+      "rel_error": 0.105
+    },
+    {
+      "printed": "A12",
+      "measured": 67.0,
+      "rel_error": 0.141
+    },
+    {
+      "printed": "A1",
+      "measured": 89.3,
+      "rel_error": 0.149
     }
   ],
   "areas": {
-    "A1": 88.7,
-    "A2": 103.1,
-    "A3": 62.1,
-    "A4": 38.8,
-    "A5": 63.4,
-    "A6": 67.4,
-    "A7": 87.4,
-    "A8": 70.5,
-    "A9": 85.6,
-    "A10": 156.3,
-    "A11": 86.0,
-    "A12": 124.9,
-    "A13": 89.8,
-    "A14": 61.3
+    "A1": 88.4,
+    "A2": 137.5,
+    "A3": 58.9,
+    "A4": 63.1,
+    "A5": 65.3,
+    "A6": 87.1,
+    "A7": 66.4,
+    "A8": 85.4,
+    "A9": 67.0,
+    "A10": 85.0,
+    "A11": 85.6,
+    "A12": 123.9,
+    "A13": 89.3,
+    "A14": 60.8
   },
   "rel_error": {
-    "A1": -0.155,
-    "A2": 0.177,
-    "A3": 0.225,
-    "A4": -0.296,
-    "A5": -0.016,
-    "A6": 0.078,
-    "A7": 0.059,
-    "A8": 0.13,
-    "A9": 0.059,
-    "A10": 1.567,
-    "A11": 0.066,
-    "A12": 0.601,
-    "A13": -0.22,
-    "A14": 0.005
+    "A1": -0.158,
+    "A2": 0.57,
+    "A3": 0.162,
+    "A4": 0.145,
+    "A5": 0.014,
+    "A6": 0.394,
+    "A7": -0.195,
+    "A8": 0.369,
+    "A9": -0.171,
+    "A10": 0.396,
+    "A11": 0.061,
+    "A12": 0.588,
+    "A13": -0.225,
+    "A14": -0.003
   },
-  "seconds": 36.4
+  "seconds": 34.1
 }

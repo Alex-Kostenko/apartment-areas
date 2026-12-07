@@ -19,6 +19,7 @@ from .plan_io import load_plan
 from .render import render_overlay
 from .rooms import find_rooms
 from .segments import detect_segments
+from .stairs import detect_stairs
 from .types import AnalysisResult
 from .walls import wall_masks
 
@@ -51,12 +52,17 @@ def analyze_path(path: str, options: AnalyzeOptions) -> AnalysisResult:
     band_mask = bands_mask(bands, plan.gray.shape)
     white_mask = bands_mask(partitions, plan.gray.shape)
     walls, openings = wall_masks(ink, band_mask, scale, angles)
+    stairs, stair_count = detect_stairs(segments, scale, angles, shape=plan.gray.shape)
+    if stair_count:
+        walls |= stairs
+        openings = openings & (stairs == 0)
+        warnings.append(msg(options.locale, "warn_stairs_found"))
     rooms = finalize(find_rooms(walls, scale, band_mask, angles=angles), walls, band_mask, scale)
     words = run_ocr(plan.rgb, scale=scale) if options.ocr else []
     if options.ocr and not words:
         warnings.append(msg(options.locale, "warn_no_ocr"))
     apartments, owner, notes = group_apartments(
-        rooms, words, scale, options.locale, openings=openings, wall_mask=walls,
+        rooms, words, scale, options.locale, openings=openings, wall_mask=walls, stair_mask=stairs,
     )
     warnings.extend(notes)
     if not apartments:
@@ -65,5 +71,6 @@ def analyze_path(path: str, options: AnalyzeOptions) -> AnalysisResult:
     return AnalysisResult(
         apartments=tuple(apartments), warnings=tuple(warnings), owner=owner.astype(np.int16), scale=scale,
         colored_png=png, seconds=time.time() - t0,
-        extra={"angles_deg": [float(np.degrees(a)) for a in angles], "bands": len(bands)},
+        extra={"angles_deg": [float(np.degrees(a)) for a in angles], "bands": len(bands),
+               "stair_runs": stair_count},
     )
