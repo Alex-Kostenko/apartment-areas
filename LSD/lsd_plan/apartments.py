@@ -9,7 +9,7 @@ import cv2
 import numpy as np
 
 from .adjacency import adjacency  # noqa: F401  (re-exported)
-from .grouping import group_interior, party_wall_pairs, refine_groups
+from .grouping import attach_line_split, group_interior, party_wall_pairs, refine_groups
 from .config import (MIN_ROOM_INRADIUS_M, MIN_ROOM_M2, LIVING_ANCHOR_MIN_M2, OCR_AREA_TOKEN_GAP_HEIGHT_RATIO, PRINTED_AREA_REL_TOL,
                      TINY_ROOM_M2)
 from .messages import msg
@@ -198,6 +198,7 @@ def group_apartments(
     room_m2 = {r: float(geometry[0][r]) / scale.px_per_m**2 for r in eligible}
     groups = _eligible_groups(graph, eligible, kitchens, room_m2, labels, wall_mask,
                               openings, scale, words_by_room, floor_captions)
+    groups = attach_line_split(groups, eligible, labels if wall_mask is None else np.where(wall_mask, 0, labels), scale)
     apartments, owner = _apartments(groups, geometry, labels, words, words_by_room, kitchens, scale, locale)
     warnings = []
     if not words:

@@ -23,14 +23,19 @@
       "rel_error": 0.005
     },
     {
-      "printed": "A5",
-      "measured": 64.0,
-      "rel_error": 0.007
-    },
-    {
       "printed": "A9",
       "measured": 81.4,
       "rel_error": 0.007
+    },
+    {
+      "printed": "A14",
+      "measured": 61.6,
+      "rel_error": 0.011
+    },
+    {
+      "printed": "A5",
+      "measured": 63.6,
+      "rel_error": 0.012
     },
     {
       "printed": "A12",
@@ -53,24 +58,19 @@
       "rel_error": 0.018
     },
     {
-      "printed": "A6",
-      "measured": 63.6,
-      "rel_error": 0.018
-    },
-    {
-      "printed": "A14",
-      "measured": 59.5,
-      "rel_error": 0.025
-    },
-    {
       "printed": "A11",
       "measured": 84.0,
       "rel_error": 0.041
     },
     {
       "printed": "A8",
+      "measured": 59.5,
+      "rel_error": 0.047
+    },
+    {
+      "printed": "A6",
       "measured": 65.5,
-      "rel_error": 0.05
+      "rel_error": 0.048
     },
     {
       "printed": "A4",
@@ -80,7 +80,7 @@
   ],
   "areas": {
     "A1": 105.6,
-    "A2": 97.3,
+    "A2": 95.1,
     "A3": 50.6,
     "A4": 57.9,
     "A5": 65.5,
@@ -92,12 +92,12 @@
     "A11": 81.4,
     "A12": 77.1,
     "A13": 115.8,
-    "A14": 64.0,
+    "A14": 61.6,
     "A15": 83.8
   },
   "rel_error": {
     "A1": 0.006,
-    "A2": 0.111,
+    "A2": 0.086,
     "A3": -0.002,
     "A4": 0.051,
     "A5": 0.017,
@@ -109,8 +109,8 @@
     "A11": 0.009,
     "A12": -0.012,
     "A13": 0.005,
-    "A14": 0.049,
+    "A14": 0.01,
     "A15": 0.047
   },
-  "seconds": 26.9
+  "seconds": 27.0
 }

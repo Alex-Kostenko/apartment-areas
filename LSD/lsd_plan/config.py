@@ -16,6 +16,7 @@ PAIR_STUB_MIN_LEN_M = 0.4         # короткий відрізок — лиш
 PAIR_TOUCH_M = 0.06
 PAIR_MIN_OVERLAP = 0.6            # частка перекриття проєкцій двох відрізків
 PAIR_MAX_LINES = 3                # ланцюг із 2–3 ліній; 4+ — вікно
+CHAIN_SPLIT_RATIO = 1.4           # 3-line chain with one gap this much wider: thin wall + fixture line
 LINE_MIN_THICK_M = 0.025          # скани: лінія 1–2 px
 
 # --- стіни й кімнати ---
@@ -92,6 +93,7 @@ PARTY_WALL_M = 0.30               # median wall thickness at or above this separ
 SPLIT_MIN_THICK_M = 0.20          # only walls at least this thick may be cut when splitting
 BOUNDARY_MAX_GAP_M = 0.8          # rooms facing each other across a wall run shorter than this
 BOUNDARY_MIN_LEN_M = 0.3          # shared boundary shorter than this is a corner touch
+SPLIT_LINE_MAX_M = 0.05           # rooms parted by a thinner single line (fixture outline) are one space
 STAIR_TREAD_GAP_TOL_M = 0.055
 STAIR_PAIRED_TREAD_COUNT_MIN = 5
 STAIR_PAIRED_RUN_MIN_OFFSET_M = 0.85

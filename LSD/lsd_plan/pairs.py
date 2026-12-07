@@ -7,9 +7,9 @@ import cv2
 import numpy as np
 
 from . import config as C
+from .chains import drop_fixture_bands, narrow_chain
 from .segments import merge_collinear, seg_angle, seg_length
 from .types import Scale, WallBand
-
 _Pair = Tuple[int, int, float, float, float, float]   # i, j, u0, u1, vi, vj
 
 def _directions(angles) -> List[float]:
@@ -146,7 +146,7 @@ def _bands_for_direction(segments, ink, scale: Scale, theta: float) -> list:
                             scale.px_per_m * C.LINE_GAP_M)
     fr = _collapse_strokes(_to_frame(lines, theta), ink, theta, gmin)
     boxes = []
-    for comp in _components(_candidate_pairs(fr, theta, ink, scale)):
+    for comp in map(lambda c: narrow_chain(c, scale), _components(_candidate_pairs(fr, theta, ink, scale))):
         if len({j for pair in comp for j in pair[:2]}) <= C.PAIR_MAX_LINES:
             boxes.append((min(p[2] for p in comp), max(p[3] for p in comp),
                           min(p[4] for p in comp), max(p[5] for p in comp)))
@@ -240,7 +240,7 @@ def find_wall_bands(segments: np.ndarray, ink: np.ndarray, scale: Scale, angles)
         if not any(b.length_px >= band.length_px * C.PAIR_MIN_OVERLAP
                    and cv2.pointPolygonTest(b.polygon, center, False) >= 0 for b in out):
             out.append(band)
-    return out
+    return drop_fixture_bands(out)
 
 def bands_mask(bands, shape) -> np.ndarray:
     """uint8 255 у смугах (включно з проміжком між зовнішніми лініями)."""
