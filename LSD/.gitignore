@@ -2,3 +2,4 @@ __pycache__/
 .pytest_cache/
 reports/*.png
 out/
+!reports/*.json
