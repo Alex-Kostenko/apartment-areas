@@ -1,0 +1,52 @@
+"""Регресії на сучасному кресленні samples/example1_input.pdf (координати — пікселі рендера області).
+Повільний: два прогони пайплайна."""
+from __future__ import annotations
+
+from pathlib import Path
+
+import pytest
+
+from lsd_plan.options import AnalyzeOptions, parse_region
+from lsd_plan.pipeline import analyze_path
+
+SAMPLE = Path(__file__).resolve().parents[2] / "samples" / "example1_input.pdf"
+pytestmark = pytest.mark.skipif(not SAMPLE.exists(), reason="sample PDF missing")
+REGIONS = {1: "0.45,0.055,0.40,0.415", 2: "0.452,0.527,0.40,0.41"}
+_cache = {}
+
+
+def _owner(plan: int):
+    if plan not in _cache:
+        res = analyze_path(str(SAMPLE), AnalyzeOptions(ocr=False, region=parse_region(REGIONS[plan])))
+        _cache[plan] = res.owner
+    return _cache[plan]
+
+
+def _filled(owner, x, y, r=2):
+    return bool((owner[y - r:y + r + 1, x - r:x + r + 1] >= 0).all())
+
+
+COUNTERS = {"A1 counter top": (672, 740), "A1 counter mid": (672, 800), "A1 counter low": (672, 840),
+            "A2 counter top": (912, 625), "A2 counter mid": (912, 700), "A2 counter low": (912, 740)}
+HALL = {"strip by door": (600, 875), "strip by stairs": (650, 875), "door swing": (545, 930)}
+NICHES = {"kitchen niche": (635, 830), "wc gard": (395, 1035)}
+
+
+@pytest.mark.parametrize("name", list(COUNTERS))
+def test_example1_counters_filled(name):
+    assert _filled(_owner(1), *COUNTERS[name]), f"plan 1 {name}: not filled"
+
+
+@pytest.mark.parametrize("name", list(HALL))
+def test_example1_hall_filled(name):
+    assert _filled(_owner(1), *HALL[name]), f"plan 1 hall {name}: not filled"
+
+
+@pytest.mark.parametrize("xy", [(400, 790), (440, 840), (360, 870)])
+def test_example1_bathroom_filled(xy):
+    assert _filled(_owner(2), *xy), f"plan 2 Bad/WC at {xy}: not filled"
+
+
+@pytest.mark.parametrize("name", list(NICHES))
+def test_example1_niches_filled(name):
+    assert _filled(_owner(2), *NICHES[name]), f"plan 2 {name}: not filled"

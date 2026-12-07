@@ -20,3 +20,16 @@
 - [ ] **T6. Квартира не розпадається й площа правдоподібна після виправлень.**
   Тест: `test_whole_flat_is_one_apartment_with_plausible_area`; метрики `scripts/eval_example2.py`
   (IoU ≥ 0.90, ≥14/15 площ) та `scripts/eval_example1.py`.
+
+## example1 (сучасне креслення, `samples/example1_input.pdf`)
+Реальні проби: `tests/test_regressions_example1.py` (план 1 — `--region 0.45,0.055,0.40,0.415`,
+план 2 — `--region 0.452,0.527,0.40,0.41`).
+
+- [ ] **T7. Кухонні столи вздовж стіни сходової клітки не зафарбовані** (план 1: кухні A1 і A2 — колонка комірок
+  з плитою/мийкою). Тест: `test_example1_counters_filled`.
+- [ ] **T8. Передпокій (Vorplatz 1) зафарбований частково** — смуга біля дверей і зона розмаху дверей білі
+  (план 1, A1). Тест: `test_example1_hall_filled`.
+- [ ] **T9. Ціла кімната Bad/WC лишилась незафарбованою** (план 2, A1: кімната з дверима-дугою й сантехнікою).
+  Тест: `test_example1_bathroom_filled`.
+- [ ] **T10. Ніша шафи біля кухні (кінець кухонного ряду) не зафарбована** (план 2). Тест: `test_example1_niches_filled[kitchen niche]`.
+- [ ] **T11. Закуток WC/GARD. (гардероб) не зафарбований** (план 2). Тест: `test_example1_niches_filled[wc gard]`.
