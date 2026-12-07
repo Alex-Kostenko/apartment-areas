@@ -40,30 +40,34 @@ def reclaim_furniture(rooms: RoomMap, wall_mask: np.ndarray, band_mask: np.ndarr
 
 def fill_holes(rooms: RoomMap, scale: Scale) -> RoomMap:
     """Замкнені «дірки» в кімнаті (шахта, ванна в обведенні) — меблі; зафарбовуємо, якщо вони малі."""
-    out = rooms.labels.copy()
-    limit = int(C.HOLE_MAX_M2 * scale.px_per_m ** 2)
-    for lab in range(1, rooms.count + 1):
-        mask = (out == lab).astype(np.uint8)
-        filled = _fill_enclosed(mask, limit)
-        out[(filled > 0) & (out == 0)] = lab
+    labels = rooms.labels
+    count, components, stats, _ = cv2.connectedComponentsWithStats(
+        (labels == 0).astype(np.uint8), connectivity=4,
+    )
+    height, width = labels.shape
+    x, y, w, h, area = stats.T
+    eligible = (x > 0) & (y > 0) & (x + w < width) & (y + h < height)
+    eligible &= area <= int(C.HOLE_MAX_M2 * scale.px_per_m ** 2)
+    eligible[0] = False
+    lowest = np.full(count, rooms.count + 1, dtype=labels.dtype)
+    highest = np.zeros(count, dtype=labels.dtype)
+    for holes, neighbors in (
+        (components[1:], labels[:-1]), (components[:-1], labels[1:]),
+        (components[:, 1:], labels[:, :-1]), (components[:, :-1], labels[:, 1:]),
+    ):
+        touches = (neighbors > 0) & eligible[holes]
+        ids = holes[touches]
+        adjacent = neighbors[touches]
+        np.minimum.at(lowest, ids, adjacent)
+        np.maximum.at(highest, ids, adjacent)
+    owners = np.where(lowest == highest, highest, 0)
+    out = labels + owners[components]
     return _with_labels(rooms, out)
 
 
-def _fill_enclosed(mask: np.ndarray, limit: int) -> np.ndarray:
-    inv = (1 - mask).astype(np.uint8)
-    count, comp, stats, _ = cv2.connectedComponentsWithStats(inv, connectivity=4)
-    result = mask.copy()
-    h, w = mask.shape
-    for i in range(1, count):
-        x, y, bw, bh, area = stats[i]
-        touches = x == 0 or y == 0 or x + bw >= w or y + bh >= h
-        if not touches and area <= limit:
-            result[comp == i] = 1
-    return result
-
-
 def _with_labels(rooms: RoomMap, labels: np.ndarray) -> RoomMap:
-    areas = tuple(int((labels == i).sum()) for i in range(1, rooms.count + 1))
+    counts = np.bincount(labels.ravel(), minlength=rooms.count + 1)
+    areas = tuple(map(int, counts[1:rooms.count + 1]))
     return RoomMap(labels=labels, exterior=rooms.exterior, count=rooms.count, areas_px=areas)
 
 

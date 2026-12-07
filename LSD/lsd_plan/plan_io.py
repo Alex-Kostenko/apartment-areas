@@ -10,7 +10,7 @@ import cv2
 import fitz
 import numpy as np
 
-from .config import ASSUMED_RASTER_DPI, DEFAULT_PAPER_SCALE, RENDER_PX_PER_M
+from . import config as C
 from .types import PlanImage, Scale
 
 _MM_PER_INCH = 25.4
@@ -18,13 +18,24 @@ _MM_PER_M = 1000
 _POINTS_PER_INCH = 72
 
 
+class InputError(ValueError):
+    """Invalid or unsupported plan input safe to describe to the client."""
+
+
+def _check_pixels(width, height):
+    if width <= 0 or height <= 0:
+        raise InputError("plan has invalid image dimensions")
+    if width * height > C.MAX_PIXELS:
+        raise InputError(f"plan exceeds the {C.MAX_PIXELS:,}-pixel limit")
+
+
 def _positive(value, name):
     try:
         value = float(value)
     except (TypeError, ValueError, OverflowError):
-        raise ValueError(f"{name} must be a finite positive number") from None
+        raise InputError(f"{name} must be a finite positive number") from None
     if not math.isfinite(value) or value <= 0:
-        raise ValueError(f"{name} must be a finite positive number")
+        raise InputError(f"{name} must be a finite positive number")
     return value
 
 
@@ -34,30 +45,37 @@ def _region(region):
     try:
         x, y, w, h = map(float, region)
     except (TypeError, ValueError, OverflowError):
-        raise ValueError("region must contain four fractions (x, y, w, h)") from None
+        raise InputError("region must contain four fractions (x, y, w, h)") from None
     if not (0 <= x < 1 and 0 <= y < 1 and 0 < w <= 1 and 0 < h <= 1
             and x + w <= 1 and y + h <= 1):
-        raise ValueError("region must have positive size and lie within the page")
+        raise InputError("region must have positive size and lie within the page")
     return x, y, w, h
 
 
 def _pdf(data, page, paper_scale, px_per_m):
-    scale = Scale(px_per_m or RENDER_PX_PER_M, "manual" if px_per_m else "pdf")
+    paper_scale = min(max(paper_scale, C.PAPER_SCALE_RANGE[0]), C.PAPER_SCALE_RANGE[1])
+    if px_per_m is not None:
+        px_per_m = min(max(px_per_m, C.PX_PER_M_RANGE[0]), C.PX_PER_M_RANGE[1])
+    scale = Scale(px_per_m or C.RENDER_PX_PER_M, "manual" if px_per_m else "pdf")
     zoom = scale.px_per_m * paper_scale * _MM_PER_INCH / (_MM_PER_M * _POINTS_PER_INCH)
     try:
         with fitz.open(stream=data, filetype="pdf") as document:
             if document.needs_pass:
-                raise ValueError("PDF is password-protected")
+                raise InputError("PDF is password-protected")
             if page >= len(document):
-                raise ValueError("page index is outside the PDF")
+                raise InputError("page index is outside the PDF")
             pdf_page = document[page]
             rect = pdf_page.rect
             page_mm = (rect.width * _MM_PER_INCH / _POINTS_PER_INCH,
                        rect.height * _MM_PER_INCH / _POINTS_PER_INCH)
-            pixmap = pdf_page.get_pixmap(matrix=fitz.Matrix(zoom, zoom), colorspace=fitz.csRGB)
+            matrix = fitz.Matrix(zoom, zoom)
+            _check_pixels(math.ceil(rect.width * zoom), math.ceil(rect.height * zoom))
+            bounds = (rect * matrix).irect
+            _check_pixels(bounds.width, bounds.height)
+            pixmap = pdf_page.get_pixmap(matrix=matrix, colorspace=fitz.csRGB)
             rgb = np.frombuffer(pixmap.samples, np.uint8).reshape(pixmap.height, pixmap.width, 3)
     except (RuntimeError, OverflowError):
-        raise ValueError("could not render PDF page") from None
+        raise InputError("could not render PDF page") from None
     return rgb, scale, page_mm
 
 
@@ -155,7 +173,10 @@ def _raster(data, dpi, paper_scale, px_per_m):
     except cv2.error:
         image = None
     if image is None:
-        raise ValueError("could not decode raster image")
+        raise InputError("could not decode raster image")
+    _check_pixels(image.shape[1], image.shape[0])
+    if image.dtype not in (np.uint8, np.uint16):
+        raise InputError("raster image must have 8-bit or 16-bit integer pixels")
     if image.dtype == np.uint16:
         image = (image >> 8).astype(np.uint8)
     if image.ndim == 2:
@@ -168,7 +189,7 @@ def _raster(data, dpi, paper_scale, px_per_m):
     if px_per_m is not None:
         return rgb, Scale(px_per_m, "manual"), None
     dpi = dpi or _embedded_dpi(data)
-    density = (dpi or ASSUMED_RASTER_DPI) * _MM_PER_M / (_MM_PER_INCH * paper_scale)
+    density = (dpi or C.ASSUMED_RASTER_DPI) * _MM_PER_M / (_MM_PER_INCH * paper_scale)
     return rgb, Scale(density, "dpi" if dpi else "assumed"), None
 
 
@@ -181,11 +202,11 @@ def _crop(rgb, region):
                math.floor(x * width):math.ceil((x + w) * width)].copy()
 
 
-def load_plan(path, page=0, region=None, dpi=None, paper_scale=DEFAULT_PAPER_SCALE,
+def load_plan(path, page=0, region=None, dpi=None, paper_scale=C.DEFAULT_PAPER_SCALE,
               px_per_m=None) -> PlanImage:
     """Read a drawing. A manual pixel scale overrides PDF scale and raster DPI."""
     if isinstance(page, bool) or not isinstance(page, Integral) or page < 0:
-        raise ValueError("page must be a nonnegative integer")
+        raise InputError("page must be a nonnegative integer")
     paper_scale = _positive(paper_scale, "paper_scale")
     dpi = None if dpi is None else _positive(dpi, "dpi")
     px_per_m = None if px_per_m is None else _positive(px_per_m, "px_per_m")
@@ -194,17 +215,17 @@ def load_plan(path, page=0, region=None, dpi=None, paper_scale=DEFAULT_PAPER_SCA
         path = Path(path)
         data = path.read_bytes()
     except (OSError, TypeError, ValueError):
-        raise ValueError("could not read plan file") from None
+        raise InputError("could not read plan file") from None
 
-    if path.suffix.lower() == ".pdf" or b"%PDF-" in data[:1024]:
+    if path.suffix.lower() == ".pdf":
         rgb, scale, page_mm = _pdf(data, page, paper_scale, px_per_m)
     else:
         if page != 0:
-            raise ValueError("page must be 0 for a raster image")
+            raise InputError("page must be 0 for a raster image")
         rgb, scale, page_mm = _raster(data, dpi, paper_scale, px_per_m)
     if not math.isfinite(scale.px_per_m) or scale.px_per_m <= 0:
-        raise ValueError("resulting pixel scale must be finite and positive")
+        raise InputError("resulting pixel scale must be finite and positive")
     rgb = _crop(rgb, region)
     if not rgb.size:
-        raise ValueError("plan region contains no pixels")
+        raise InputError("plan region contains no pixels")
     return PlanImage(cv2.cvtColor(rgb, cv2.COLOR_RGB2GRAY), rgb, scale, page_mm)

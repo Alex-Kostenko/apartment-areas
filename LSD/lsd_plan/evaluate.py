@@ -22,11 +22,11 @@ def ink_of(gray: np.ndarray) -> np.ndarray:
 def align_ecc(moving_ink: np.ndarray, fixed_ink: np.ndarray, iters: int = 200) -> Optional[np.ndarray]:
     """Афінне вирівнювання moving → fixed (зменшені копії для швидкості). None, якщо не зійшлось."""
     f = 0.25
-    a = cv2.GaussianBlur(cv2.resize(fixed_ink, None, fx=f, fy=f, interpolation=cv2.INTER_AREA), (5, 5), 0)
-    b = cv2.GaussianBlur(cv2.resize(moving_ink, (a.shape[1], a.shape[0]), interpolation=cv2.INTER_AREA), (5, 5), 0)
     warp = np.eye(2, 3, dtype=np.float32)
     crit = (cv2.TERM_CRITERIA_EPS | cv2.TERM_CRITERIA_COUNT, iters, 1e-5)
     try:
+        a = cv2.GaussianBlur(cv2.resize(fixed_ink, None, fx=f, fy=f, interpolation=cv2.INTER_AREA), (5, 5), 0)
+        b = cv2.GaussianBlur(cv2.resize(moving_ink, (a.shape[1], a.shape[0]), interpolation=cv2.INTER_AREA), (5, 5), 0)
         _, warp = cv2.findTransformECC(a, b, warp, cv2.MOTION_AFFINE, crit, None, 5)
     except cv2.error:
         return None

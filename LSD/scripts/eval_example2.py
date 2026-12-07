@@ -35,10 +35,10 @@ def match_areas(measured: list, printed: dict, tol: float = 0.15) -> list:
 
 
 def render_reference(width: int, height: int) -> np.ndarray:
-    doc = fitz.open(str(SAMPLES / "example2_reference.pdf"))
-    page = doc[0]
-    zoom = width / page.rect.width
-    pix = page.get_pixmap(matrix=fitz.Matrix(zoom, zoom), alpha=False)
+    with fitz.open(str(SAMPLES / "example2_reference.pdf")) as doc:
+        page = doc[0]
+        zoom = width / page.rect.width
+        pix = page.get_pixmap(matrix=fitz.Matrix(zoom, zoom), alpha=False)
     rgb = np.frombuffer(pix.samples, np.uint8).reshape(pix.height, pix.width, 3)
     return cv2.resize(rgb, (width, height), interpolation=cv2.INTER_AREA)
 
@@ -56,7 +56,9 @@ def main() -> int:
     report = {"iou": scores, "apartments": len(result.apartments), "matched": len(matched),
               "matches": matched, "areas": areas, "rel_error": errors,
               "seconds": round(result.seconds, 1)}
-    (ROOT / "reports" / "example2.json").write_text(json.dumps(report, indent=2))
+    reports = ROOT / "reports"
+    reports.mkdir(parents=True, exist_ok=True)
+    (reports / "example2.json").write_text(json.dumps(report, indent=2))
     sys.stdout.write(json.dumps({k: report[k] for k in ("iou", "apartments", "matched", "seconds")}) + "\n")
     return 0
 

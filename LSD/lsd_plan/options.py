@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+import math
 from typing import Optional
 
 from . import config as C
@@ -22,11 +23,13 @@ class AnalyzeOptions:
     locale: str = DEFAULT_LOCALE
 
 
-def _num(value, default, lo, hi):
+def _num(value, default, lo, hi, *, clamp=False):
     try:
         v = float(value)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         return default
+    if clamp and math.isfinite(v):
+        return min(max(v, lo), hi)
     return v if lo <= v <= hi else default
 
 
@@ -43,15 +46,15 @@ def parse_region(raw) -> Optional[tuple]:
     return (x, y, min(w, 1 - x), min(h, 1 - y))
 
 
-def build_options(form: dict) -> AnalyzeOptions:
+def build_options(form: dict, *, pdf: bool = False) -> AnalyzeOptions:
     locale = form.get("locale")
     dpi = form.get("dpi")
     return AnalyzeOptions(
         page=int(_num(form.get("page"), 0, 0, 500)),
         region=parse_region(form.get("region")),
         dpi=_num(dpi, None, 30, 1200) if dpi not in (None, "") else None,
-        paper_scale=_num(form.get("paper_scale"), C.DEFAULT_PAPER_SCALE, 10, 5000),
-        px_per_m=_num(form.get("px_per_m"), None, 5, 400) if form.get("px_per_m") not in (None, "") else None,
+        paper_scale=_num(form.get("paper_scale"), C.DEFAULT_PAPER_SCALE, *C.PAPER_SCALE_RANGE, clamp=pdf),
+        px_per_m=_num(form.get("px_per_m"), None, *C.PX_PER_M_RANGE, clamp=pdf),
         max_opening_m=_num(form.get("max_opening_m"), C.OPENING_MAX_M, 0.6, 3.0),
         ocr=str(form.get("ocr", "on")).lower() not in ("off", "false", "0"),
         locale=locale if locale in LOCALES else DEFAULT_LOCALE,

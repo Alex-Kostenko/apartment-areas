@@ -137,7 +137,10 @@ def _group_ids(segments: np.ndarray, tol: float, gap: float, ang_tol: float) -> 
 
 def _merge_group(group: np.ndarray) -> np.ndarray:
     length = seg_length(group)
-    w = length / length.sum()
+    total = length.sum()
+    if total == 0:
+        return group[np.argmax(group[:, 4])].astype(np.float32, copy=True)
+    w = length / total
     ang = seg_angle(group)
     theta = 0.5 * np.arctan2((w * np.sin(2 * ang)).sum(), (w * np.cos(2 * ang)).sum())
     pts = np.vstack([group[:, :2], group[:, 2:4]]).astype(np.float64)

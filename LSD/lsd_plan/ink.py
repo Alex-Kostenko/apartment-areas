@@ -5,6 +5,7 @@ import cv2
 import numpy as np
 
 from .config import INK_ADAPTIVE_BLOCK_PX, INK_ADAPTIVE_CONTRAST, INK_MIN_COMPONENT_PX
+from .plan_io import InputError
 
 
 def _remove_speckles(mask):
@@ -17,7 +18,7 @@ def _remove_speckles(mask):
 def ink_map(gray: np.ndarray) -> np.ndarray:
     """Return a binary uint8 mask, preserving connected thin strokes."""
     if gray.ndim != 2 or gray.dtype != np.uint8 or not gray.size:
-        raise ValueError("gray must be a nonempty 2D uint8 image")
+        raise InputError("gray must be a nonempty 2D uint8 image")
     _, mask = cv2.threshold(gray, 0, 1, cv2.THRESH_BINARY_INV | cv2.THRESH_OTSU)
     cleaned = _remove_speckles(mask)
     if cleaned.any():

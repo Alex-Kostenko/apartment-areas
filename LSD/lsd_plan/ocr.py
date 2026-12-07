@@ -2,12 +2,16 @@
 from __future__ import annotations
 
 import csv
+from dataclasses import replace
 from difflib import SequenceMatcher
+from functools import lru_cache
 import io
 import logging
 import math
+import os
 from pathlib import Path
 import re
+import shutil
 import subprocess
 from tempfile import TemporaryDirectory
 import unicodedata
@@ -15,10 +19,9 @@ import unicodedata
 import cv2
 import numpy as np
 
-from .config import OCR_LABEL_SIMILARITY, OCR_TIMEOUT_SECONDS
+from . import config as C
 from .types import Scale, Word
 
-TESSERACT = "/opt/homebrew/bin/tesseract"
 APARTMENT_ID_RE = re.compile(r"^A\d{1,3}$", re.ASCII)
 _AREA_RE = re.compile(r"(?<![\w.,-])(\d+(?:[.,]\d+)?)\s*m\s*[2²](?!\w)", re.IGNORECASE)
 _LOG = logging.getLogger(__name__)
@@ -29,30 +32,63 @@ def run_ocr(
 ) -> list[Word]:
     """Return recognized words in image coordinates and log OCR failure reasons."""
     try:
-        langs = _tesseract("--list-langs").splitlines()
+        command = os.environ.get("TESSERACT_CMD") or shutil.which("tesseract")
+        if not command:
+            raise FileNotFoundError("tesseract")
+        langs = _languages(command)
         language = next((lang for lang in lang_pref if lang in langs), None)
         if language is None:
             _LOG.warning("Tesseract has none of the requested OCR languages")
             return []
         with TemporaryDirectory() as directory:
             path = Path(directory) / "plan.png"
-            if not cv2.imwrite(str(path), cv2.cvtColor(rgb, cv2.COLOR_RGB2BGR)):
+            image = _ocr_image(rgb)
+            if not cv2.imwrite(str(path), cv2.cvtColor(image, cv2.COLOR_RGB2BGR)):
                 _LOG.warning("Could not write the OCR input image")
                 return []
-            return _read_words(_tesseract(str(path), "stdout", "-l", language, "--psm", "11", "tsv"))
+            words = _read_words(_tesseract(command, str(path), "stdout", "-l", language, "--psm", "11", "tsv"))
+            x = rgb.shape[1] / image.shape[1]
+            y = rgb.shape[0] / image.shape[0]
+            return [replace(word, x0=word.x0 * x, x1=word.x1 * x,
+                            y0=word.y0 * y, y1=word.y1 * y) for word in words]
     except FileNotFoundError:
         _LOG.warning("Tesseract executable was not found")
-    except subprocess.TimeoutExpired:
-        _LOG.warning("Tesseract OCR timed out")
-    except (subprocess.CalledProcessError, OSError, cv2.error):
-        _LOG.warning("Tesseract OCR could not process the image")
+    except subprocess.TimeoutExpired as exc:
+        _LOG.warning("Tesseract OCR timed out%s", _stderr_snippet(exc))
+    except subprocess.CalledProcessError as exc:
+        _LOG.warning("Tesseract OCR could not process the image%s", _stderr_snippet(exc))
+    except (OSError, cv2.error) as exc:
+        _LOG.warning("Tesseract OCR could not process the image: %s", exc)
     return []
 
 
-def _tesseract(*args: str) -> str:
+def _ocr_image(rgb: np.ndarray) -> np.ndarray:
+    height, width = rgb.shape[:2]
+    longest = max(height, width)
+    if longest <= C.OCR_MAX_SIDE_PX:
+        return rgb
+    factor = C.OCR_MAX_SIDE_PX / longest
+    size = (max(1, round(width * factor)), max(1, round(height * factor)))
+    return cv2.resize(rgb, size, interpolation=cv2.INTER_AREA)
+
+
+def _stderr_snippet(exc: subprocess.SubprocessError) -> str:
+    stderr = exc.stderr or ""
+    if isinstance(stderr, bytes):
+        stderr = stderr.decode("utf-8", errors="replace")
+    snippet = stderr[:C.OCR_STDERR_MAX_CHARS].strip()
+    return f": {snippet}" if snippet else ""
+
+
+@lru_cache(maxsize=8)
+def _languages(command: str) -> tuple[str, ...]:
+    return tuple(_tesseract(command, "--list-langs").splitlines())
+
+
+def _tesseract(command: str, *args: str) -> str:
     return subprocess.run(
-        [TESSERACT, *args], check=True, capture_output=True, encoding="utf-8",
-        errors="replace", timeout=OCR_TIMEOUT_SECONDS,
+        [command, *args], check=True, capture_output=True, encoding="utf-8",
+        errors="replace", timeout=C.OCR_TIMEOUT_SECONDS, env={**os.environ, "OMP_THREAD_LIMIT": "1"},
     ).stdout
 
 
@@ -77,7 +113,7 @@ def _matches(word: Word | str, labels: tuple[str, ...]) -> bool:
     normalized = "".join(ch for ch in normalized if not unicodedata.combining(ch))
     tokens = re.findall(r"[^\W_]+", normalized)
     return any(
-        SequenceMatcher(None, token, label).ratio() >= OCR_LABEL_SIMILARITY
+        SequenceMatcher(None, token, label).ratio() >= C.OCR_LABEL_SIMILARITY
         for token in tokens for label in labels
     )
 
