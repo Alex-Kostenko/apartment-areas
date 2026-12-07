@@ -72,3 +72,24 @@ def test_fragmented_flight_needs_parallel_neighbor():
     mask, count = detect_stairs(np.vstack((complete, fragmented)), Scale(40), [0])
     assert count == 2
     assert mask[125, 214] == 1
+
+
+def test_comb_crossed_by_wall_is_not_a_flight():
+    segments, _ = _comb(0)
+    walls = np.zeros((320, 320), dtype=np.uint8)
+    walls[:, 158:166] = 1  # a wall runs lengthwise through the middle of the treads
+    mask, count = detect_stairs(segments, Scale(40), [0], shape=walls.shape, walls=walls)
+    assert count == 0 and not mask.any()
+
+
+def test_landing_allowance_stops_at_walls():
+    segments, _ = _comb(0)
+    walls = np.zeros((320, 320), dtype=np.uint8)
+    walls[:, 128:136] = 1  # wall beside the flight (tread ends at x=136)
+    walls[200:208, 136:] = 1  # wall across the landing below the flight
+    mask, count = detect_stairs(segments, Scale(40), [0], shape=walls.shape, walls=walls)
+    assert count == 1
+    assert mask[150, 160] == 1  # on the flight
+    assert mask[195, 160] == 1  # landing in front of the last tread
+    assert mask[150, 126] == 0  # beyond the side wall, inside the side allowance
+    assert mask[215, 160] == 0  # beyond the landing wall

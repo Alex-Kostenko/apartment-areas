@@ -55,7 +55,7 @@ def analyze_path(path: str, options: AnalyzeOptions) -> AnalysisResult:
     band_mask = bands_mask(bands, plan.gray.shape)
     white_mask = bands_mask(partitions, plan.gray.shape)
     walls, openings = wall_masks(ink, band_mask, scale, angles)
-    stairs, stair_count = detect_stairs(segments, scale, angles, shape=plan.gray.shape)
+    stairs, stair_count = detect_stairs(segments, scale, angles, shape=plan.gray.shape, walls=walls)
     if stair_count:
         walls |= stairs
         openings = openings & (stairs == 0)

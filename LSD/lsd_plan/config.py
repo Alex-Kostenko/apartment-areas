@@ -97,6 +97,10 @@ STAIR_PAIRED_TREAD_COUNT_MIN = 5
 STAIR_PAIRED_RUN_MIN_OFFSET_M = 0.85
 STAIR_PAIRED_RUN_MAX_OFFSET_M = 1.55
 STAIR_PAIRED_RUN_END_TOL_M = 0.5
+STAIR_CORE_WALL_MARGIN_M = 0.15   # wall runs this close to a tread end are stringers, not dividers
+STAIR_CORE_WALL_SHARE = 0.8       # a wall covering this share of a comb lengthwise splits it
+STAIR_BARRIER_CLOSE_M = 0.08      # closes hatching so hatched walls bound the landing allowance
+STAIR_CORE_TOUCH_M = 0.08         # landing space this close to a flight (across a tread line) belongs to it
 
 # --- input and execution limits ---
 MAX_PIXELS = 60_000_000

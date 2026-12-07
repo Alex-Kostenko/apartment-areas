@@ -112,17 +112,60 @@ def _flight_boxes(segments: np.ndarray, scale: Scale, angles: Iterable[float]):
                 yield len(comb), _box(low, high, axes), _box(low - pad, high + pad, axes)
 
 
+def _straddles_wall(core: np.ndarray, walls: np.ndarray, scale: Scale) -> bool:
+    """True when a wall runs along the flight through the middle of its treads.
+
+    Kitchen counters next to a staircase repeat the tread rhythm; a comb fitted across
+    both has the separating wall running through it, which a real flight never has.
+    """
+    corners = core * scale.px_per_m
+    tread, run = corners[1] - corners[0], corners[3] - corners[0]
+    width, length = np.linalg.norm(tread), np.linalg.norm(run)
+    margin = min(0.5, C.STAIR_CORE_WALL_MARGIN_M * scale.px_per_m / max(width, 1.0))
+    s = np.linspace(margin, 1 - margin, max(2, int(width)))
+    t = np.linspace(0, 1, max(2, int(length)))
+    points = corners[0] + s[:, None, None] * tread + t[None, :, None] * run
+    xs = np.clip(np.rint(points[..., 0]).astype(int), 0, walls.shape[1] - 1)
+    ys = np.clip(np.rint(points[..., 1]).astype(int), 0, walls.shape[0] - 1)
+    covered = (walls[ys, xs] != 0).mean(axis=1)
+    return bool(covered.max(initial=0) >= C.STAIR_CORE_WALL_SHARE)
+
+
+def _confine(mask: np.ndarray, cores: np.ndarray, walls: np.ndarray, scale: Scale) -> np.ndarray:
+    """Keep the landing allowance only where free space reaches a flight without crossing a wall.
+
+    Thin lines (treads, landing edges) are not barriers; hatched walls are solidified first.
+    """
+    close = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (scale.px(C.STAIR_BARRIER_CLOSE_M),) * 2)
+    thick = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (scale.px(C.STRUCTURAL_THICK_M),) * 2)
+    barrier = cv2.morphologyEx(cv2.morphologyEx((walls != 0).astype(np.uint8), cv2.MORPH_CLOSE, close),
+                               cv2.MORPH_OPEN, thick)
+    free = (mask != 0) & (barrier == 0)
+    count, components = cv2.connectedComponents(free.astype(np.uint8), connectivity=4)
+    size = 2 * scale.px(C.STAIR_CORE_TOUCH_M) + 1
+    near = cv2.dilate(cores, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (size, size)))
+    keep = np.zeros(count, dtype=bool)
+    keep[np.unique(components[(near != 0) & free])] = True
+    keep[0] = False
+    return keep[components].astype(np.uint8)
+
+
 def detect_stairs(segments: np.ndarray, scale: Scale, angles: Iterable[float],
-                  *, shape: Optional[tuple[int, int]] = None) -> tuple[np.ndarray, int]:
+                  *, shape: Optional[tuple[int, int]] = None,
+                  walls: Optional[np.ndarray] = None) -> tuple[np.ndarray, int]:
     """Return a 0/1 mask and the number of distinct flights. Angles are in radians.
 
     Pass the raster shape when available. Otherwise use the segment bounds with
-    enough room for the enlarged boxes, keeping the origin at (0, 0).
+    enough room for the enlarged boxes, keeping the origin at (0, 0). With a wall
+    mask, combs crossed lengthwise by a wall (counters beside the flight) are rejected
+    and the landing allowance stops at walls instead of spilling into rooms beyond.
     """
     lengths = seg_length(segments) / scale.px_per_m if len(segments) else np.empty(0)
     treads = segments[(lengths >= C.STAIR_TREAD_FRAGMENT_MIN_M)
                       & (lengths <= C.STAIR_TREAD_WIDTH_MAX_M)]
     flights = sorted(_flight_boxes(treads, scale, angles), key=lambda flight: -flight[0])
+    if walls is not None:
+        flights = [flight for flight in flights if not _straddles_wall(flight[1], walls, scale)]
     strong = [core for count, core, _ in flights if count >= C.STAIR_TREAD_COUNT_MIN]
     if shape is None:
         points = [segments[:, :4].reshape(-1, 2)]
@@ -130,6 +173,7 @@ def detect_stairs(segments: np.ndarray, scale: Scale, angles: Iterable[float],
         xmax, ymax = np.concatenate(points).max(axis=0, initial=-1)
         shape = int(np.ceil(ymax)) + 1, int(np.ceil(xmax)) + 1
     mask = np.zeros(shape, dtype=np.uint8)
+    core_mask = np.zeros(shape, dtype=np.uint8)
     cores = []
     for count, core, box in flights:
         if count < C.STAIR_TREAD_COUNT_MIN and not any(_paired_flight(core, other) for other in strong):
@@ -139,6 +183,9 @@ def detect_stairs(segments: np.ndarray, scale: Scale, angles: Iterable[float],
             continue
         cores.append((core, area))
         cv2.fillConvexPoly(mask, np.rint(box * scale.px_per_m).astype(np.int32), 1)
+        cv2.fillConvexPoly(core_mask, np.rint(core * scale.px_per_m).astype(np.int32), 1)
+    if walls is not None and cores:
+        mask = _confine(mask, core_mask, walls, scale)
     return mask, len(cores)
 
 
