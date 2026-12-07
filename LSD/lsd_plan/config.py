@@ -147,3 +147,14 @@ LIVING_ANCHOR_MIN_M2 = 20.0
 FAINT_WALL_ADAPTIVE_CONTRAST = 6
 DOOR_LEAF_MIN_SHARE = 0.85
 COLOR_WALL_DRAWING_MIN_SHARE = 0.04
+
+PAIR_PROFILE_RADIUS_M = 0.24
+PAIR_PROFILE_MAX_GAP_M = 0.10
+LINE_PROFILE_MIN_INK = 0.70
+LINE_PROFILE_MAX_THICK_M = 0.045
+
+# --- local wall-orientation zones (directional closings act only along local walls) ---
+ZONE_PX_PER_M = 20.0              # resolution of the zone map
+ZONE_RUN_M = 1.0                  # straight wall run that defines a local orientation
+ZONE_SIGMA_M = 0.5                # neighbourhood over which wall runs vote for a zone
+ZONE_MIN_DENSITY = 0.01           # below this vote the nearest run decides
