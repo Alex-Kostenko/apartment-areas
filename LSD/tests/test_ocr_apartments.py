@@ -1,0 +1,123 @@
+from __future__ import annotations
+
+import subprocess
+from types import SimpleNamespace
+
+import numpy as np
+import pytest
+
+from lsd_plan import ocr
+from lsd_plan.apartments import adjacency, group_apartments
+from lsd_plan.messages import msg
+from lsd_plan.types import RoomMap, Scale, Word
+
+
+def _word(text, x, y=5):
+    return Word(text, x, y, x + 2, y + 2, 90)
+
+
+@pytest.mark.parametrize("languages, selected", [("eng\ndeu\n", "deu"), ("eng\n", "eng")])
+def test_tesseract_languages_and_tsv(monkeypatch, languages, selected):
+    calls = []
+
+    def run(args, **kwargs):
+        calls.append(args)
+        assert kwargs["timeout"] > 0
+        if args[-1] == "--list-langs":
+            return SimpleNamespace(stdout=languages)
+        return SimpleNamespace(stdout=(
+            "left\ttop\twidth\theight\tconf\ttext\n"
+            "1\t2\t3\t4\t90.5\tKüche\n"
+            "0\t0\t3\t4\t-1\t\n"
+            "bad\t2\t3\t4\t90\tignored\n"
+        ))
+
+    monkeypatch.setattr(subprocess, "run", run)
+    assert ocr.run_ocr(np.zeros((8, 8, 3), dtype=np.uint8)) == [Word("Küche", 1, 2, 4, 6, 90.5)]
+    assert calls[0][0] == ocr.TESSERACT
+    assert calls[1][calls[1].index("-l") + 1] == selected
+
+
+@pytest.mark.parametrize("failure, reason", [
+    (FileNotFoundError(), "not found"),
+    (subprocess.TimeoutExpired("tesseract", 1), "timed out"),
+    (subprocess.CalledProcessError(1, "tesseract"), "could not process"),
+])
+def test_ocr_graceful_failure(monkeypatch, caplog, failure, reason):
+    def fail(*args, **kwargs):
+        raise failure
+
+    monkeypatch.setattr(subprocess, "run", fail)
+    assert ocr.run_ocr(np.zeros((8, 8, 3), dtype=np.uint8)) == []
+    assert reason in caplog.text
+
+
+@pytest.mark.parametrize("text", ["26.5 M2", "B.F. 26.50 m²", "BF: 26,5 m2"])
+def test_labels_and_printed_area(text):
+    assert ocr.parse_printed_area(text) == 26.5
+    assert ocr.parse_printed_area("A13") is None
+    assert ocr.is_kitchen(_word("Küche", 0))
+    assert ocr.is_kitchen("Kuche")
+    assert ocr.is_kitchen("Kltchen")
+    assert all(ocr.is_common(label) for label in ("Treppenhaus", "Podest", "Flur", "Hausgang",
+                                                   "Vorplatz", "Lift", "Stairs"))
+    assert all(ocr.is_outdoor(label) for label in ("Balkon", "Loggia", "Terrasse"))
+    assert not ocr.is_kitchen("Wohnzimmer")
+    assert ocr.APARTMENT_ID_RE.fullmatch("A13")
+    assert not ocr.APARTMENT_ID_RE.fullmatch("A1234")
+
+
+def test_adjacency_uses_gap_and_physical_wall():
+    labels = np.zeros((12, 58), dtype=np.int32)
+    labels[:, :12] = 1
+    labels[:, 24:36] = 2
+    labels[:, 50:] = 3
+    wall = np.zeros_like(labels, dtype=bool)
+    wall[:, 15] = True
+    rooms = RoomMap(labels, np.zeros_like(wall), 3)
+    assert adjacency(rooms, wall, Scale(10)) == {1: set(), 2: set(), 3: set()}
+    wall[5, 15] = False
+    assert adjacency(rooms, wall, Scale(10)) == {1: {2}, 2: {1}, 3: set()}
+
+
+def test_split_exclusions_owner_and_confidence():
+    labels = np.zeros((20, 110), dtype=np.int32)
+    for index in range(6):
+        labels[:, index * 18:index * 18 + 15] = index + 1
+    exterior = labels == 6
+    rooms = RoomMap(labels, exterior, 6)
+    words = [_word("Küche", 1), _word("A13", 6), _word("6.0", 5, 11),
+             _word("m²", 8, 11), _word("Kitchen", 37), _word("1 m2", 43),
+             _word("Flur", 55), _word("Balkon", 74)]
+    snapshot = labels.copy()
+    apartments, owner, warnings = group_apartments(rooms, words, Scale(10), "en")
+    assert [(a.id, a.room_ids, a.area_m2, a.confidence) for a in apartments] == [
+        ("A13", (1, 2), 6.0, "high"), ("A1", (3,), 3.0, "medium"),
+    ]
+    assert msg("en", "note_unlabeled_rooms_joined") in apartments[0].notes
+    assert msg("en", "note_many_kitchens") in apartments[0].notes
+    assert msg("en", "note_size_outlier") in apartments[1].notes
+    assert apartments[0].color != apartments[1].color
+    assert warnings == []
+    assert owner.dtype == np.int16
+    assert np.all(owner[(labels == 1) | (labels == 2)] == 0)
+    assert np.all(owner[labels == 3] == 1)
+    assert np.all(owner[(labels == 0) | (labels >= 4)] == -1)
+    assert np.array_equal(labels, snapshot)
+
+
+def test_fallback_ids_sorted_by_position_and_localized_warnings():
+    labels = np.zeros((20, 60), dtype=np.int32)
+    labels[:, 0:15] = 2
+    labels[:, 40:55] = 1
+    rooms = RoomMap(labels, labels == -1, 2)
+    apartments, _, warnings = group_apartments(rooms, [], Scale(10, "assumed"), "uk")
+    assert [(a.id, a.room_ids, a.confidence) for a in apartments] == [
+        ("A1", (2,), "low"), ("A2", (1,), "low"),
+    ]
+    assert apartments[0].notes == (msg("uk", "note_no_kitchen"),)
+    assert warnings == [msg("uk", "warn_no_ocr"), msg("uk", "warn_scale_assumed")]
+    apartments, owner, warnings = group_apartments(rooms, [], Scale(100), "en")
+    assert apartments == []
+    assert np.all(owner == -1)
+    assert msg("en", "warn_no_apartments") in warnings
