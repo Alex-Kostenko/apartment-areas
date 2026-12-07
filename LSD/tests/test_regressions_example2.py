@@ -1,0 +1,86 @@
+"""Регресії на реальному скані samples/example2_input.pdf (координати — пікселі рендера 70 px/м, 8860x2461).
+Повільний: один прогін пайплайна (~20 с) на модуль."""
+from __future__ import annotations
+
+import math
+from pathlib import Path
+
+import cv2
+import numpy as np
+import pytest
+
+from lsd_plan.options import AnalyzeOptions
+from lsd_plan.pipeline import analyze_path
+from lsd_plan.plan_io import load_plan
+
+SAMPLE = Path(__file__).resolve().parents[2] / "samples" / "example2_input.pdf"
+pytestmark = pytest.mark.skipif(not SAMPLE.exists(), reason="sample PDF missing")
+
+# Області для перевірки «краї заливки йдуть уздовж стін»: (x0, y0, x1, y1)
+ROIS = {
+    "main A3": ((1750, 1350, 2300, 1750), "main"),
+    "left wing": ((600, 700, 1700, 1700), "wing"),
+    "right wing": ((7400, 500, 8800, 1800), "wing"),
+}
+# Кухонні столи вздовж стіни (A3), центри комірок
+COUNTER_CELLS = [(1940, 1435), (1940, 1555), (1940, 1595), (1940, 1635)]
+# Перетини подвійних перегородок: центр, напрямок поперек, напівдовжина
+PARTITION_CROSSINGS = {
+    "A3 counter|bath": ((1966, 1550), (1.0, 0.0), 14),
+    "A14 diagonal": ((7962, 1542), (1 / math.sqrt(2), -1 / math.sqrt(2)), 14),
+}
+
+
+@pytest.fixture(scope="module")
+def run():
+    plan = load_plan(str(SAMPLE))
+    res = analyze_path(str(SAMPLE), AnalyzeOptions(ocr=False))
+    return plan, res
+
+
+def _edge_alignment(mask: np.ndarray, angles_deg) -> float:
+    """Частка довжини контуру заливки, що йде під одним із кутів стін (mod 90°, допуск 8°)."""
+    contours, _ = cv2.findContours(mask.astype(np.uint8), cv2.RETR_LIST, cv2.CHAIN_APPROX_NONE)
+    good = total = 0.0
+    for c in contours:
+        poly = cv2.approxPolyDP(c, 2.0, True).reshape(-1, 2).astype(float)
+        for a, b in zip(poly, np.roll(poly, -1, axis=0)):
+            length = float(np.hypot(*(b - a)))
+            if length < 12:
+                continue
+            ang = math.degrees(math.atan2(b[1] - a[1], b[0] - a[0])) % 90
+            total += length
+            if any(min(abs(ang - t % 90), 90 - abs(ang - t % 90)) <= 8 for t in angles_deg):
+                good += length
+    return good / total if total else 1.0
+
+
+@pytest.mark.parametrize("name", list(ROIS))
+def test_fill_edges_follow_wall_angles(run, name):
+    plan, res = run
+    (x0, y0, x1, y1), kind = ROIS[name]
+    wings = [a for a in res.extra.get("angles_deg", []) if 10 <= abs(a) % 90 <= 80]
+    angles = [0.0] if kind == "main" else wings
+    assert angles, "no wing angle detected"
+    share = _edge_alignment(res.owner[y0:y1, x0:x1] >= 0, angles)
+    assert share >= 0.9, f"{name}: only {share:.0%} of fill edges follow walls (rounded/stepped corners)"
+
+
+@pytest.mark.parametrize("xy", COUNTER_CELLS)
+def test_example2_counter_cells_filled(run, xy):
+    _, res = run
+    x, y = xy
+    assert (res.owner[y - 1:y + 2, x - 1:x + 2] >= 0).all(), f"counter cell at {xy} not filled"
+
+
+@pytest.mark.parametrize("name", list(PARTITION_CROSSINGS))
+def test_example2_partitions_white(run, name):
+    plan, res = run
+    (cx, cy), (dx, dy), half = PARTITION_CROSSINGS[name]
+    run_len = best = 0
+    for t in range(-half, half + 1):
+        x, y = int(round(cx + dx * t)), int(round(cy + dy * t))
+        white = res.owner[y, x] < 0 and plan.gray[y, x] > 128
+        run_len = run_len + 1 if white else 0
+        best = max(best, run_len)
+    assert best >= 2, f"{name}: partition interior is painted"
