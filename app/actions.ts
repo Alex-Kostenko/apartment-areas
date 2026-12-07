@@ -1,0 +1,103 @@
+"use server";
+
+import { analyzeRegion } from "@/lib/analyze";
+import { openSource } from "@/lib/imageio";
+import { DEFAULT_LOCALE, hasLocale, type Locale } from "@/lib/i18n/locales";
+import { ui } from "@/lib/i18n/ui";
+import { DEFAULT_OPTIONS, type AnalyzeOptions, type PlanResult, type Region } from "@/lib/types";
+
+const MAX_MB = 50;
+const MAX_BYTES = MAX_MB * 1024 * 1024;
+
+/** Мова з поля форми `locale`; некоректне значення → мова за замовчуванням. */
+function localeOf(formData: FormData): Locale {
+  const raw = formData.get("locale");
+  return typeof raw === "string" && hasLocale(raw) ? raw : DEFAULT_LOCALE;
+}
+
+export interface PreviewResponse {
+  ok: boolean;
+  error?: string;
+  /** data URL (png) */
+  image?: string;
+  kind?: "pdf" | "image";
+  pageMm?: { w: number; h: number } | null;
+}
+
+export async function previewAction(formData: FormData): Promise<PreviewResponse> {
+  const locale = localeOf(formData);
+  try {
+    const file = formData.get("file");
+    if (!(file instanceof File) || file.size === 0) return { ok: false, error: ui(locale, "errNoFile") };
+    if (file.size > MAX_BYTES) return { ok: false, error: ui(locale, "errTooBig", { mb: MAX_MB }) };
+    const src = await openSource(Buffer.from(await file.arrayBuffer()), file.name);
+    const png = await src.preview(1800);
+    return { ok: true, image: `data:image/png;base64,${png.toString("base64")}`, kind: src.kind, pageMm: src.pageMm };
+  } catch (e) {
+    return { ok: false, error: ui(locale, "errOpen", { msg: (e as Error).message }) };
+  }
+}
+
+export interface AnalyzeResponse {
+  ok: boolean;
+  error?: string;
+  fileName?: string;
+  plans?: PlanResult[];
+  seconds?: number;
+}
+
+export async function analyzeAction(formData: FormData): Promise<AnalyzeResponse> {
+  const t0 = Date.now();
+  const locale = localeOf(formData);
+  try {
+    const file = formData.get("file");
+    if (!(file instanceof File) || file.size === 0) return { ok: false, error: ui(locale, "errNoFile") };
+    if (file.size > MAX_BYTES) return { ok: false, error: ui(locale, "errTooBig", { mb: MAX_MB }) };
+
+    const num = (k: string, d: number, min: number, max: number) => {
+      const v = Number(formData.get(k));
+      return Number.isFinite(v) && v >= min && v <= max && formData.get(k) !== "" ? v : d;
+    };
+    const opts: AnalyzeOptions = {
+      ...DEFAULT_OPTIONS,
+      locale,
+      paperScale: num("paperScale", 100, 10, 5000),
+      maxOpeningM: num("maxOpeningM", DEFAULT_OPTIONS.maxOpeningM, 0.6, 3),
+      dpi: formData.get("dpi") ? num("dpi", 0, 30, 1200) || undefined : undefined,
+      ocr: formData.get("ocr") !== "off",
+      commonKeywords: String(formData.get("commonKeywords") ?? "")
+        .split(/[,;\n]/)
+        .map((s) => s.trim().toLowerCase())
+        .filter(Boolean)
+        .slice(0, 20),
+    };
+
+    let regions: Region[] = [];
+    try {
+      const raw = JSON.parse(String(formData.get("regions") ?? "[]"));
+      if (Array.isArray(raw))
+        regions = raw
+          .map((r) => ({ x: +r.x, y: +r.y, w: +r.w, h: +r.h }))
+          .filter((r) => [r.x, r.y, r.w, r.h].every(Number.isFinite) && r.w > 0.01 && r.h > 0.01)
+          .map((r) => ({
+            x: Math.min(Math.max(r.x, 0), 0.99),
+            y: Math.min(Math.max(r.y, 0), 0.99),
+            w: Math.min(r.w, 1),
+            h: Math.min(r.h, 1),
+          }))
+          .slice(0, 8);
+    } catch {
+      /* ignored: the whole sheet is analysed */
+    }
+
+    const src = await openSource(Buffer.from(await file.arrayBuffer()), file.name);
+    const list: (Region | null)[] = regions.length ? regions : [null];
+    const plans: PlanResult[] = [];
+    for (let i = 0; i < list.length; i++) {
+      plans.push(await analyzeRegion(src, list[i], i + 1, opts, list.length > 1 ? `P${i + 1}-` : ""));
+    }
+    return { ok: true, fileName: file.name, plans, seconds: (Date.now() - t0) / 1000 };
+  } catch (e) {
+    return { ok: false, error: ui(locale, "errAnalyze", { msg: (e as Error).message }) };
+  }
+}
