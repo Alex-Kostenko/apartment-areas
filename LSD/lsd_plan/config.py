@@ -57,3 +57,4 @@ SEG_TILE_OVERLAP_PX = 96
 SEG_TILE_TRIGGER_PX = 3072
 ANGLE_PEAK_WINDOW_DEG = 3.0       # півширина піка при уточненні/придушенні
 PAIR_INK_MAX_FRAC = 0.15          # частка чорнила посеред смуги, вище — не порожня стіна
+STRUCTURAL_OPEN_M = 0.03          # лише прибирає крапки; стіни скану — тонкі контури

@@ -8,14 +8,14 @@ import cv2
 import numpy as np
 
 from .config import (OPENING_MAX_M, PAIR_STUB_MIN_LEN_M, STRUCTURAL_MIN_EXT_M,
-                     STRUCTURAL_THICK_M)
+                     STRUCTURAL_OPEN_M)
 from .types import Scale
 
 
 def structural_walls(ink: np.ndarray, scale: Scale) -> np.ndarray:
     """Keep thick, sufficiently extended connected components of drawing ink."""
     binary = (ink != 0).astype(np.uint8)
-    thickness = scale.px(STRUCTURAL_THICK_M)
+    thickness = max(2, scale.px(STRUCTURAL_OPEN_M))
     kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (thickness, thickness))
     anchor = thickness // 2
     opened = cv2.erode(binary, kernel, anchor=(anchor, anchor))
