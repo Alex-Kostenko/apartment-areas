@@ -8,7 +8,7 @@ import time
 import numpy as np
 
 from .apartments import group_apartments
-from .fill import finalize
+from .fill import clean_fill_edges, fill_pockets, finalize
 from .ink import ink_map
 from .messages import msg
 from .ocr import run_ocr
@@ -69,6 +69,8 @@ def analyze_path(path: str, options: AnalyzeOptions) -> AnalysisResult:
     warnings.extend(notes)
     if not apartments:
         warnings.append(msg(options.locale, "warn_no_apartments"))
+    owner = fill_pockets(owner, rooms, walls, scale)
+    owner = clean_fill_edges(owner, plan.gray, band_mask, scale, exterior=rooms.exterior)
     png = render_overlay(plan.rgb, owner, apartments, white_mask)
     return AnalysisResult(
         apartments=tuple(apartments), warnings=tuple(warnings), owner=owner.astype(np.int16), scale=scale,

@@ -177,6 +177,19 @@ def test_wider_facade_recovery_keeps_existing_rooms_and_recovers_neighbor():
     assert rooms.exterior[5, 120]
 
 
+def test_wide_diagonal_recovery_preserves_room_corner():
+    walls = np.zeros((160, 210), np.uint8)
+    diamond = np.array([(22, 81), (74, 27), (128, 79), (76, 133)], dtype=np.int32)
+    cv2.polylines(walls, [diamond], True, 1)
+    cv2.line(walls, (90, 43), (112, 63), 0, 3)
+    cv2.rectangle(walls, (126, 55), (182, 110), 1)
+
+    rooms = find_rooms(walls, Scale(20), angles=(math.radians(-0.14), math.radians(44)))
+    assert rooms.count == 2
+    assert rooms.labels[84, 115] == rooms.labels[80, 75] > 0
+    assert rooms.exterior[10, 10]
+
+
 def test_opening_maximum_at_odd_pixel_span():
     scale = Scale(30)
     bands = np.zeros((100, 150), np.uint8)

@@ -48,6 +48,9 @@ def fill_holes(rooms: RoomMap, scale: Scale) -> RoomMap:
     x, y, w, h, area = stats.T
     eligible = (x > 0) & (y > 0) & (x + w < width) & (y + h < height)
     eligible &= area <= int(C.HOLE_MAX_M2 * scale.px_per_m ** 2)
+    short, long = np.minimum(w, h), np.maximum(w, h)
+    sliver = (short <= scale.px(C.FILL_HOLE_SLIVER_WIDTH_M)) & (long >= C.FILL_HOLE_SLIVER_ASPECT * short)
+    eligible &= ~sliver
     eligible[0] = False
     lowest = np.full(count, rooms.count + 1, dtype=labels.dtype)
     highest = np.zeros(count, dtype=labels.dtype)
@@ -73,3 +76,60 @@ def _with_labels(rooms: RoomMap, labels: np.ndarray) -> RoomMap:
 
 def finalize(rooms: RoomMap, wall_mask: np.ndarray, band_mask: np.ndarray, scale: Scale) -> RoomMap:
     return fill_holes(reclaim_furniture(rooms, wall_mask, band_mask, scale), scale)
+
+
+def clean_fill_edges(owner: np.ndarray, gray: np.ndarray, bands: np.ndarray, scale: Scale,
+                     exterior: np.ndarray | None = None) -> np.ndarray:
+    """Trim narrow protrusions and preserve ink at apartment boundaries."""
+    out = owner.copy()
+    out[bands != 0] = -1
+    trim = _kernel(2 * scale.px(C.FILL_EDGE_TRIM_M) + 1)
+    reach = _kernel(2 * scale.px(C.FILL_EDGE_INK_REACH_M) + 1)
+    near_facade = None
+    if exterior is not None:
+        distance = cv2.distanceTransform((~exterior).astype(np.uint8), cv2.DIST_L2, cv2.DIST_MASK_PRECISE)
+        near_facade = distance <= scale.px(C.FILL_EDGE_EXTERIOR_REACH_M)
+    for index in np.unique(owner[owner >= 0]):
+        ys, xs = np.nonzero(owner == index)
+        box = np.s_[ys.min():ys.max() + 1, xs.min():xs.max() + 1]
+        mask = (out[box] == index).astype(np.uint8)
+        opened = cv2.morphologyEx(mask, cv2.MORPH_OPEN, trim, borderType=cv2.BORDER_CONSTANT, borderValue=0)
+        interior = cv2.erode(opened, reach, borderType=cv2.BORDER_CONSTANT, borderValue=0)
+        remove = (opened == 0) | ((interior == 0) & (gray[box] < C.FILL_EDGE_INK_MAX_GRAY))
+        if near_facade is not None:
+            visible = opened & ~remove
+            inset = cv2.erode(visible, trim, borderType=cv2.BORDER_CONSTANT, borderValue=0)
+            remove |= near_facade[box] & (inset == 0)
+        tile = out[box]
+        tile[(tile == index) & remove] = -1
+    return out
+
+
+def fill_pockets(owner: np.ndarray, rooms: RoomMap, walls: np.ndarray, scale: Scale) -> np.ndarray:
+    """Assign small enclosed cabinet and bay cells by nearby apartment contact."""
+    free = (rooms.labels == 0) & (walls == 0) & (~rooms.exterior)
+    _, components, stats, _ = cv2.connectedComponentsWithStats(free.astype(np.uint8), connectivity=4)
+    low, high = (area * scale.px_per_m**2 for area in C.FILL_POCKET_AREA_M2)
+    min_width = scale.px(C.FILL_POCKET_MIN_WIDTH_M)
+    reach = scale.px(C.FILL_POCKET_CONTACT_M)
+    kernel = _kernel(2 * reach + 1)
+    height, width = owner.shape
+    out = owner.copy()
+    for index, (x, y, w, h, area) in enumerate(stats[1:], 1):
+        if not (low <= area <= high and min(w, h) >= min_width
+                and max(w, h) <= C.FILL_POCKET_MAX_ASPECT * min(w, h)):
+            continue
+        box = np.s_[max(0, y - reach):min(height, y + h + reach),
+                    max(0, x - reach):min(width, x + w + reach)]
+        pocket = components[box] == index
+        rim = (cv2.dilate(pocket.astype(np.uint8), kernel) != 0) & ~pocket
+        region = owner[box]
+        neighbors = region[rim & (region >= 0)]
+        if not neighbors.size or neighbors.size < C.FILL_POCKET_MIN_CONTACT_SHARE * rim.sum():
+            continue
+        votes = np.bincount(neighbors)
+        winner = votes.argmax()
+        if votes[winner] >= C.FILL_POCKET_MIN_OWNER_SHARE * neighbors.size:
+            tile = out[box]
+            tile[pocket & (region < 0)] = winner
+    return out

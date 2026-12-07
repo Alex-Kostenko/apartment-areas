@@ -9,7 +9,7 @@ import numpy as np
 
 from .config import (BOUNDARY_MAX_GAP_M, EXTERIOR_MAX_M2, EXTERIOR_MIN_COMPACTNESS,
                      EXTERIOR_RECOVERY_MIN_M2, EXTERIOR_RECOVERY_SEAL_M,
-                     EXTERIOR_SEAL_M, MIN_ROOM_M2)
+                     EXTERIOR_SEAL_M, MIN_ROOM_M2, PARALLEL_TOL_DEG)
 from .types import RoomMap, Scale
 from .walls import _line_kernel, _morph_pair
 
@@ -23,10 +23,10 @@ def _border_components(components: np.ndarray, count: int) -> np.ndarray:
 
 
 def _seal_exterior(walls: np.ndarray, scale: Scale, angles: Iterable[float],
-                   span_m: float = EXTERIOR_SEAL_M) -> np.ndarray:
+                   span_m: float = EXTERIOR_SEAL_M, cardinal: bool = True) -> np.ndarray:
     span = scale.px(span_m)
     sealed = walls.copy()
-    directions = {0.0, math.pi / 2}
+    directions = {0.0, math.pi / 2} if cardinal else set()
     for angle in angles:
         directions.update((angle % math.pi, (angle + math.pi / 2) % math.pi))
     for angle in sorted(directions):
@@ -93,6 +93,12 @@ def find_rooms(wall_mask: np.ndarray, scale: Scale,
     directions = tuple(angles)
     rooms = _label_rooms(_seal_exterior(walls, scale, directions), scale)
     if rooms.count and rooms.exterior.any():
+        # Recover wing rooms before axis-aligned bridges can cut off their corners.
+        oblique = tuple(angle for angle in directions
+                        if abs(math.remainder(angle, math.pi / 2)) > math.radians(PARALLEL_TOL_DEG))
+        if oblique:
+            wing_seal = _seal_exterior(walls, scale, oblique, EXTERIOR_RECOVERY_SEAL_M, cardinal=False)
+            rooms = _recover_rooms(rooms, wing_seal, scale)
         wider = _seal_exterior(walls, scale, directions, EXTERIOR_RECOVERY_SEAL_M)
         return _recover_rooms(rooms, wider, scale)
     return rooms

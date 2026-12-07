@@ -181,7 +181,7 @@ def test_eval_creates_reports_directory(tmp_path, monkeypatch):
     monkeypatch.setattr(eval_example2, "ROOT", tmp_path)
     monkeypatch.setattr(eval_example2, "load_plan", lambda *args: SimpleNamespace(gray=image[:, :, 0]))
     monkeypatch.setattr(eval_example2, "analyze_path", lambda *args: SimpleNamespace(
-        apartments=[], colored_png=png.tobytes(), seconds=0,
+        apartments=[], colored_png=png.tobytes(), owner=np.full(image.shape[:2], -1, np.int16), seconds=0,
     ))
     monkeypatch.setattr(eval_example2, "render_reference", lambda *args: image)
     assert eval_example2.main() == 0
