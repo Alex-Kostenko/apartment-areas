@@ -1,27 +1,52 @@
 """Label interior connected components of a wall mask."""
 from __future__ import annotations
 
-from typing import Optional
+import math
+from typing import Iterable, Optional
 
 import cv2
 import numpy as np
 
-from .config import MIN_ROOM_M2, OUTSIDE_MAX_SHARE, OUTSIDE_TOUCH_FRAME
+from .config import (EXTERIOR_MAX_M2, EXTERIOR_MIN_COMPACTNESS, EXTERIOR_SEAL_M,
+                     MIN_ROOM_M2)
 from .types import RoomMap, Scale
+from .walls import _line_kernel, _morph_pair
+
+
+def _border_components(components: np.ndarray, count: int) -> np.ndarray:
+    touches = np.zeros(count, dtype=bool)
+    touches[components[0, :]] = touches[components[-1, :]] = True
+    touches[components[:, 0]] = touches[components[:, -1]] = True
+    touches[0] = False
+    return touches
+
+
+def _seal_exterior(walls: np.ndarray, scale: Scale, angles: Iterable[float]) -> np.ndarray:
+    span = scale.px(EXTERIOR_SEAL_M)
+    sealed = walls.copy()
+    directions = {0.0, math.pi / 2}
+    for angle in angles:
+        directions.update((angle % math.pi, (angle + math.pi / 2) % math.pi))
+    for angle in sorted(directions):
+        kernel = _line_kernel(angle, span)
+        sealed |= _morph_pair(walls, kernel, cv2.dilate, cv2.erode)
+
+    # Restrict the extra barriers to free space that originally reached the frame.
+    count, original = cv2.connectedComponents(1 - walls, connectivity=4)
+    return walls | (sealed & _border_components(original, count)[original])
 
 
 def find_rooms(wall_mask: np.ndarray, scale: Scale,
-               band_mask: Optional[np.ndarray] = None) -> RoomMap:
-    """Label four-connected free space. Wall bands are already in wall_mask."""
-    free = (wall_mask == 0).astype(np.uint8)
-    _, components, stats, _ = cv2.connectedComponentsWithStats(free, connectivity=4)
+               band_mask: Optional[np.ndarray] = None,
+               angles: Iterable[float] = ()) -> RoomMap:
+    """Seal exterior leaks along wall angles in radians and label four-connected rooms."""
+    sealed = _seal_exterior((wall_mask != 0).astype(np.uint8), scale, angles)
+    count, components, stats, _ = cv2.connectedComponentsWithStats(1 - sealed, connectivity=4)
     areas = stats[:, cv2.CC_STAT_AREA]
-    outside = areas > OUTSIDE_MAX_SHARE * free.size
-    if OUTSIDE_TOUCH_FRAME:
-        outside[components[0, :]] = True
-        outside[components[-1, :]] = True
-        outside[components[:, 0]] = True
-        outside[components[:, -1]] = True
+    box_areas = stats[:, cv2.CC_STAT_WIDTH].astype(np.int64) * stats[:, cv2.CC_STAT_HEIGHT]
+    outside = _border_components(components, count)
+    outside |= ((areas > EXTERIOR_MAX_M2 * scale.px_per_m ** 2)
+                & (areas < EXTERIOR_MIN_COMPACTNESS * box_areas))
     outside[0] = False
 
     interior = (areas >= MIN_ROOM_M2 * scale.px_per_m ** 2) & ~outside

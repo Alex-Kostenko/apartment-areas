@@ -8,7 +8,7 @@ import numpy as np
 from lsd_plan.ink import ink_map
 from lsd_plan.rooms import find_rooms
 from lsd_plan.types import Scale
-from lsd_plan.walls import structural_walls, wall_mask
+from lsd_plan.walls import opening_mask, structural_walls, wall_mask
 
 
 def test_ink_preserves_thin_lines_and_removes_speckles():
@@ -56,6 +56,10 @@ def test_two_rooms_with_door_gap():
     before = bands.copy()
     walls = wall_mask(ink, bands, scale, ())
     rooms = find_rooms(walls, scale, bands)
+    openings = opening_mask(ink, bands, scale, ())
+    base = structural_walls(ink, scale) | bands
+    assert np.array_equal(openings, walls & (base == 0))
+    assert openings[60, 81]
     assert walls[60, 81]
     assert rooms.count == 2
     assert rooms.labels[60, 50] == 1
@@ -96,13 +100,65 @@ def test_rooms_drop_small_components_and_use_four_connectivity():
     assert not rooms.exterior[9, 10]
 
 
-def test_enclosed_component_above_maximum_share_is_exterior():
+def test_large_compact_enclosed_component_stays_a_room():
     walls = np.ones((100, 100), np.uint8)
     walls[1:-1, 1:-1] = 0
-    rooms = find_rooms(walls, Scale(10))
-    assert rooms.count == 0
-    assert rooms.exterior[50, 50]
+    rooms = find_rooms(walls, Scale(5))
+    assert rooms.areas_px == (98 * 98,)
+    assert not rooms.exterior[50, 50]
     assert not rooms.exterior[0, 0]
+
+
+def test_large_noncompact_enclosed_component_is_exterior():
+    walls = np.ones((100, 100), np.uint8)
+    walls[10:90, 10:25] = 0
+    walls[75:90, 10:90] = 0
+    rooms = find_rooms(walls, Scale(3))
+    assert rooms.count == 0
+    assert rooms.exterior[50, 15]
+
+
+def test_rooms_seal_window_gap_and_preserve_enclosed_rooms():
+    walls = np.zeros((120, 210), np.uint8)
+    cv2.rectangle(walls, (15, 15), (95, 105), 1)
+    cv2.rectangle(walls, (115, 15), (195, 105), 1)
+    walls[15, 45:57] = 0
+    walls[55, 135:154] = 1
+    walls[55, 166:182] = 1
+    before = walls.copy()
+
+    rooms = find_rooms(walls, Scale(20))
+
+    assert rooms.count == 2
+    assert rooms.labels[60, 55] > 0
+    assert not rooms.exterior[60, 55]
+    assert rooms.exterior[5, 55]
+    assert rooms.labels[15, 50] == 0
+    assert rooms.labels[55, 160] == rooms.labels[60, 160] > 0
+    assert np.array_equal(walls, before)
+
+
+def test_rooms_seal_diagonal_window_only_with_wall_angle():
+    walls = np.zeros((130, 140), np.uint8)
+    cv2.polylines(walls, [np.array([(65, 15), (115, 65), (65, 115), (15, 65)],
+                                  dtype=np.int32)], True, 1, 3)
+    walls[26:38, 76:88] = 0
+
+    axis_only = find_rooms(walls, Scale(30))
+    diagonal = find_rooms(walls, Scale(30), angles=(math.pi / 4,))
+
+    assert axis_only.exterior[65, 65]
+    assert diagonal.labels[65, 65] > 0
+    assert diagonal.exterior[10, 10]
+
+
+def test_rooms_leave_wide_opening_connected_to_exterior():
+    walls = np.zeros((100, 100), np.uint8)
+    cv2.rectangle(walls, (15, 15), (85, 85), 1)
+    walls[15, 40:60] = 0
+    rooms = find_rooms(walls, Scale(20))
+    assert rooms.exterior[50, 50]
+    assert rooms.count == 0
 
 
 def test_opening_maximum_at_odd_pixel_span():
