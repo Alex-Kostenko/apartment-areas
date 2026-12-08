@@ -10,6 +10,7 @@ import numpy as np
 from . import config as C
 from .chains import drop_fixture_rings
 from .apartments import group_apartments, mixed_outdoor_rooms
+from .drain_boards import fill_drain_boards
 from .fill import clean_fill_edges, core_walls, fill_fixture_lines, fill_pockets, finalize
 from .fixtures import Fixture, detect_fixtures, fixture_cores, sanitary_bridge_zone
 from .ink import ink_map
@@ -85,8 +86,8 @@ def analyze_path(path: str, options: AnalyzeOptions) -> AnalysisResult:
         blocked=blocked,
     )
     warnings.extend(notes if apartments else [*notes, msg(options.locale, "warn_no_apartments")])
-    owner = _paint_owner(owner, rooms, walls & ~openings, band_mask, ink, plan, angles)
-    png = render_overlay(plan.rgb, owner, apartments, white_mask)
+    owner, hatch_ink = _paint_owner(owner, rooms, walls & ~openings, band_mask, ink, plan, angles, stairs)
+    png = render_overlay(plan.rgb, owner, apartments, (white_mask != 0) | hatch_ink)
     return AnalysisResult(
         apartments=tuple(apartments), warnings=tuple(warnings), owner=owner.astype(np.int16), scale=scale,
         colored_png=png, seconds=time.time() - t0,
@@ -110,12 +111,14 @@ def _wall_bands(segments: np.ndarray, ink: np.ndarray, scale: Scale, angles: tup
 
 def _paint_owner(owner: np.ndarray, rooms: RoomMap, physical_walls: np.ndarray,
                  band_mask: np.ndarray, ink: np.ndarray, plan: PlanImage,
-                 angles: tuple[float, ...]) -> np.ndarray:
+                 angles: tuple[float, ...], stairs: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     scale = plan.scale
     owner = fill_fixture_lines(fill_pockets(owner, rooms, physical_walls, scale, ink=ink),
                                physical_walls, band_mask, scale)
     owner = clean_fill_edges(owner, plan.gray, band_mask, scale, exterior=rooms.exterior)
-    return exclude_window_niches(owner, ink, plan.gray, rooms.exterior, scale, angles)
+    forbidden = (stairs != 0) | rooms.exterior
+    owner, hatch_ink = fill_drain_boards(owner, plan.gray, ink, band_mask != 0, forbidden, scale, angles)
+    return exclude_window_niches(owner, ink, plan.gray, rooms.exterior, scale, angles), hatch_ink
 
 
 def _enhance_walls(plan: PlanImage, ink: np.ndarray, walls: np.ndarray, openings: np.ndarray,

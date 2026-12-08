@@ -178,6 +178,11 @@ def _pocket_owner(owner: np.ndarray, components: np.ndarray, stat: np.ndarray,
     pocket = components[box] == index
     rim = (cv2.dilate(pocket.astype(np.uint8), _kernel(2 * reach + 1)) != 0) & ~pocket & (thick[box] == 0)
     region = owner[box]
+    return surrounding_owner(region, rim)
+
+
+def surrounding_owner(region: np.ndarray, rim: np.ndarray) -> int | None:
+    """Resolve fixture ownership from sufficiently strong, consistent rim contact."""
     neighbors = region[rim & (region >= 0)]
     if not neighbors.size or neighbors.size < C.FILL_POCKET_MIN_CONTACT_SHARE * rim.sum():
         return None

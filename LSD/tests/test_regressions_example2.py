@@ -15,6 +15,7 @@ from lsd_plan.options import AnalyzeOptions
 from lsd_plan.pipeline import analyze_path
 from lsd_plan.plan_io import load_plan
 
+from tests.example2_drain_probes import HATCHED_CELLS, assert_drain_render
 from tests.example2_service_probes import BATHROOM_FLOORS, SERVICE_FLOORS, SERVICE_GAPS
 
 SAMPLE = Path(__file__).resolve().parents[2] / "samples" / "example2_input.pdf"
@@ -31,6 +32,7 @@ COUNTER_CELLS = [(1940, 1435), (1940, 1555), (1940, 1595), (1940, 1635)]
 # Комірки кухонного ряду (мийка, стільниця) в інших секціях і крилах (T14), центри комірок
 KITCHEN_CELLS = {
     "A2 sink (left wing)": (1395, 1168),
+    "A6 plain counter cell": (3038, 1569),
     "A8 counter top": (4148, 1440),
     "A8 sink": (4153, 1478),
     "A10 sink": (5263, 1448),
@@ -229,21 +231,18 @@ def test_fixed_bathrooms_keep_the_whole_partition_unpainted(service_run, flat):
     assert (owners[near[-1]:far[0] + 1] < 0).all()
 
 
-# Hatched drain boards in the kitchen counter rows (T18): the paper between the hatch lines is painted.
-HATCHED_CELLS = {
-    "A1 (left wing)": (1000, 889), "A2 (left wing)": (1373, 1205), "A3": (1955, 1510),
-    "A5": (2426, 1512), "A6": (3038, 1569), "A7": (3538, 1507), "A8": (4154, 1505),
-    "A9": (4650, 1504), "A10": (5265, 1499), "A11": (5761, 1499), "A12": (6610, 1502),
-    "A15 (right wing)": (7918, 937),
-}
-
-
 @pytest.mark.parametrize("name", list(HATCHED_CELLS))
-def test_hatched_drain_boards_filled(run, name):
-    plan, res = run
+def test_hatched_drain_boards_filled(service_run, name):
+    plan, res = service_run
     x, y = HATCHED_CELLS[name]
     window = np.s_[y - 6:y + 7, x - 6:x + 7]
     paper = plan.gray[window] > 200
     assert paper.sum() >= 20, f"{name}: probe is not inside a hatched cell"
-    share = float((res.owner[window][paper] >= 0).mean())
+    expected = int(name.split()[0][1:]) - 1
+    share = float((res.owner[window][paper] == expected).mean())
     assert share >= 0.9, f"{name}: only {share:.0%} of the hatched cell is painted"
+
+
+
+def test_hatched_drain_boards_keep_original_ink(service_run):
+    assert_drain_render(*service_run)
