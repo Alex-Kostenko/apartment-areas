@@ -8,6 +8,7 @@ import numpy as np
 
 from . import config as C
 from .segments import seg_angle, seg_length
+from .stair_partners import padded_box, partner_flights
 from .stair_sides import clip_side_allowance
 from .types import Scale
 
@@ -156,21 +157,24 @@ def _confine(mask: np.ndarray, cores: np.ndarray, walls: np.ndarray, scale: Scal
 
 def detect_stairs(segments: np.ndarray, scale: Scale, angles: Iterable[float],
                   *, shape: Optional[tuple[int, int]] = None,
-                  walls: Optional[np.ndarray] = None) -> tuple[np.ndarray, int]:
+                  walls: Optional[np.ndarray] = None,
+                  ink: Optional[np.ndarray] = None) -> tuple[np.ndarray, int]:
     """Return a 0/1 mask and the number of distinct flights. Angles are in radians.
 
     Pass the raster shape when available. Otherwise use the segment bounds with
     enough room for the enlarged boxes, keeping the origin at (0, 0). With a wall
     mask, combs crossed lengthwise by a wall (counters beside the flight) are rejected
-    and the landing allowance stops at walls instead of spilling into rooms beyond.
+    and the landing allowance stops at walls instead of spilling into rooms beyond. With an ink
+    mask, a run whose treads repeat beside a found flight joins it (the other half of the stair).
     """
-    stairs, spill, count = stair_masks(segments, scale, angles, shape=shape, walls=walls)
+    stairs, spill, count = stair_masks(segments, scale, angles, shape=shape, walls=walls, ink=ink)
     return stairs & ~spill, count
 
 
 def stair_masks(segments: np.ndarray, scale: Scale, angles: Iterable[float],
                 *, shape: Optional[tuple[int, int]] = None,
-                walls: Optional[np.ndarray] = None) -> tuple[np.ndarray, np.ndarray, int]:
+                walls: Optional[np.ndarray] = None,
+                ink: Optional[np.ndarray] = None) -> tuple[np.ndarray, np.ndarray, int]:
     """Return the stair barrier and separately tag wall-side spill for paint cleanup."""
     lengths = seg_length(segments) / scale.px_per_m if len(segments) else np.empty(0)
     treads = segments[(lengths >= C.STAIR_TREAD_FRAGMENT_MIN_M)
@@ -191,18 +195,29 @@ def stair_masks(segments: np.ndarray, scale: Scale, angles: Iterable[float],
     for count, core, box in flights:
         if count < C.STAIR_TREAD_COUNT_MIN and not any(_paired_flight(core, other) for other in strong):
             continue
-        area = cv2.contourArea(core)
-        if any(_same_flight(core, other, min(area, other_area)) for other, other_area in cores):
-            continue
-        cores.append((core, area))
-        accepted.append((core, box))
-        cv2.fillConvexPoly(mask, np.rint(box * scale.px_per_m).astype(np.int32), 1)
-        cv2.fillConvexPoly(core_mask, np.rint(core * scale.px_per_m).astype(np.int32), 1)
+        _add_flight(core, box, cores, accepted, mask, core_mask, scale)
+    if ink is not None:
+        def clear(core: np.ndarray) -> bool:
+            return walls is None or not _straddles_wall(core, walls, scale)
+        for core in partner_flights([core for core, _ in cores], ink, scale, clear):
+            _add_flight(core, padded_box(core), cores, accepted, mask, core_mask, scale)
     if walls is not None and cores:
         mask, spill = _confine(mask, core_mask, walls, scale, accepted)
     else:
         spill = np.zeros(shape, dtype=bool)
     return mask, spill, len(cores)
+
+
+def _add_flight(core: np.ndarray, box: np.ndarray, cores: list, accepted: list,
+                mask: np.ndarray, core_mask: np.ndarray, scale: Scale) -> None:
+    """Paint a new flight and its allowance into the masks being built; skip repeats."""
+    area = cv2.contourArea(core)
+    if any(_same_flight(core, other, min(area, other_area)) for other, other_area in cores):
+        return
+    cores.append((core, area))
+    accepted.append((core, box))
+    cv2.fillConvexPoly(mask, np.rint(box * scale.px_per_m).astype(np.int32), 1)
+    cv2.fillConvexPoly(core_mask, np.rint(core * scale.px_per_m).astype(np.int32), 1)
 
 
 def exclude_stair_rooms(labels: np.ndarray, mask: Optional[np.ndarray]) -> np.ndarray:
