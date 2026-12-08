@@ -24,6 +24,8 @@ FENSTER_WINDOWS = {
 # Diagonal frames in the wings: glass strip center and jamb box centers.
 FENSTER_WING_POINTS = {
     "A2 Zimmer (left wing)": ((1149, 1401), (1101, 1365), (1193, 1441)),
+    # Glass strip opening into the frame cell where its sash line stops short (T23).
+    "A1 Zimmer 2 (left wing)": ((785, 1097), (752, 1077), (849, 1153)),
 }
 PAPER_MIN_GRAY = 200
 MAX_CHANGED_SHARE = 0.01
@@ -31,13 +33,13 @@ FLOOR_BAND = (2, 7)  # rows beyond the frame edge that belong to the room floor
 MIN_FLOOR_SHARE = 0.9
 
 
-def _render(result: AnalysisResult) -> np.ndarray:
+def render_rgb(result: AnalysisResult) -> np.ndarray:
     image = cv2.imdecode(np.frombuffer(result.colored_png, np.uint8), cv2.IMREAD_COLOR)
     return cv2.cvtColor(image, cv2.COLOR_BGR2RGB)
 
 
 def assert_window_paper_unchanged(plan: PlanImage, result: AnalysisResult, name: str) -> None:
-    rgb = _render(result)
+    rgb = render_rgb(result)
     if name in FENSTER_WING_POINTS:
         boxes = [np.s_[y - 2:y + 3, x - 2:x + 3] for x, y in FENSTER_WING_POINTS[name]]
     else:
