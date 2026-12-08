@@ -104,3 +104,27 @@ def test_example1_landings_unpainted(key):
 def test_example1_bathtub_rims_filled(name):
     (x, y), radius = BATHTUB_RIMS1[name]
     assert _filled(_owner(1), x, y, radius), f"plan 1 {name}: not filled"
+
+
+def test_wide_red_roof_plan_has_four_apartments_and_clear_shared_areas():
+    result = analyze_path(str(SAMPLE), AnalyzeOptions(
+        ocr=True, region=parse_region("0.420,0.514,0.408,0.457"),
+    ))
+    assert len(result.apartments) == 4
+    private = [
+        [(446, 879), (917, 1299), (816, 789)],
+        [(1611, 769), (1413, 1075), (1217, 782)],
+        [(1884, 647), (2305, 1092), (2280, 562)],
+        [(3098, 584), (2925, 887), (2702, 550)],
+    ]
+    for index, points in enumerate(private):
+        for x, y in points:
+            assert result.owner[y, x] == index
+    shared_and_outside = [
+        (496, 366), (496, 730), (721, 733), (739, 733), (1413, 618),
+        (1884, 537), (2826, 415), (496, 1439), (1537, 1348), (2008, 1219),
+        (2900, 1133), (1078, 855), (2516, 635), (1041, 894), (1138, 901),
+        (2479, 696), (1787, 855),
+    ]
+    for x, y in shared_and_outside:
+        assert result.owner[y, x] == -1, f"unexpected fill at ({x}, {y})"

@@ -1,10 +1,12 @@
 """Склейка етапів: файл → відрізки → смуги стін → кімнати → заливка → квартири → кольоровий PNG."""
 from __future__ import annotations
 
+from dataclasses import replace
 import os
 import tempfile
 import time
 
+import cv2
 import numpy as np
 
 from . import config as C
@@ -14,18 +16,20 @@ from .apartments import group_apartments, mixed_outdoor_rooms
 from .bathtub_rims import drop_bathtub_rims
 from .drain_boards import fill_drain_boards
 from .facade_cells import facade_cells
+from .drafting_zones import exclude_drafting_zones, extend_terrace_edges, red_stair_landing, thick_red_walls
 from .fill import clean_fill_edges, core_walls, fill_fixture_lines, fill_pockets, finalize
 from .fixtures import Fixture, detect_fixtures, fixture_cores, sanitary_bridge_zone
 from .glazing import exclude_glazed_frames
 from .ink import ink_map
 from .messages import msg
 from .captions import uses_floor_captions
-from .ocr import run_ocr
+from .ocr import is_kitchen, is_living, is_outdoor, run_ocr
 from .options import AnalyzeOptions
 from .orientation import dominant_angles
 from .pairs import bands_mask, find_wall_bands
 from .plan_io import load_plan
 from .render import render_overlay
+from .residential_sheet import _MIN_APARTMENT_M2, panel_slice, residential_panels
 from .room_areas import measure_rooms
 from .rooms import find_rooms, restore_swing_split_rooms
 from .sanitary_partitions import recover_sanitary_partitions
@@ -57,6 +61,36 @@ def analyze_path(path: str, options: AnalyzeOptions) -> AnalysisResult:
     t0 = time.time()
     plan = load_plan(path, page=options.page, region=options.region, dpi=options.dpi,
                      paper_scale=options.paper_scale, px_per_m=options.px_per_m)
+    panels = residential_panels(path, options.page, options.ocr) if options.region is None else ()
+    if panels:
+        return _analyze_residential_sheet(plan, options, panels, t0)
+    return _analyze_plan(plan, options, t0)
+
+
+def _analyze_residential_sheet(plan: PlanImage, options: AnalyzeOptions,
+                               panels: tuple[tuple[float, ...], ...], t0: float) -> AnalysisResult:
+    picture = cv2.cvtColor(plan.rgb, cv2.COLOR_RGB2BGR)
+    owner = np.full(plan.gray.shape, -1, dtype=np.int16)
+    apartments, warnings, details = [], [], []
+    for prefix, region in zip(("EG", "OG", "DG"), panels):
+        tile = panel_slice(region, plan.gray.shape)
+        subplan = replace(plan, gray=plan.gray[tile].copy(), rgb=plan.rgb[tile].copy())
+        result = _analyze_plan(subplan, options, t0, panel_prefix=prefix)
+        visible = cv2.imdecode(np.frombuffer(result.colored_png, dtype=np.uint8), cv2.IMREAD_COLOR)
+        picture[tile] = visible
+        owner[tile] = np.where(result.owner >= 0, result.owner + len(apartments), -1)
+        apartments.extend(result.apartments)
+        warnings.extend(result.warnings)
+        details.append({"floor": prefix, "apartments": len(result.apartments), **result.extra["ocr"]})
+    success, encoded = cv2.imencode(".png", picture)
+    if not success:
+        raise ValueError("Could not encode the plan overlay")
+    return AnalysisResult(tuple(apartments), tuple(dict.fromkeys(warnings)), owner, plan.scale,
+                          encoded.tobytes(), time.time() - t0, {"residential_panels": details})
+
+
+def _analyze_plan(plan: PlanImage, options: AnalyzeOptions, t0: float,
+                  *, panel_prefix: str = "") -> AnalysisResult:
     scale = plan.scale
     warnings = [msg(options.locale, "warn_scale_assumed")] if scale.source == "assumed" else []
     ink = ink_map(plan.gray)
@@ -94,14 +128,29 @@ def analyze_path(path: str, options: AnalyzeOptions) -> AnalysisResult:
         rooms = find_rooms(walls, scale, band_mask, angles=angles, ink=ink)
     rooms = finalize(exclude_terraces(rooms, walls, ink, scale, angles), walls, band_mask, scale)
     blocked = _partition_barriers(walls & ~openings, structural, white_mask, scale)
-    apartments, owner, notes = group_apartments(
-        rooms, words, scale, options.locale, openings=openings, wall_mask=walls, stair_mask=stairs,
-        floor_captions=floor_captions, fixtures=fixtures, partitions=partitions,
-        blocked=blocked, restored=restored,
-    )
+    grouping = dict(openings=openings, wall_mask=walls, stair_mask=stairs,
+                    floor_captions=floor_captions, fixtures=fixtures, partitions=partitions,
+                    blocked=blocked, restored=restored)
+    apartments, owner, notes = group_apartments(rooms, words, scale, options.locale, **grouping)
+    red_walls = thick_red_walls(plan.rgb, scale) if floor_captions else None
+    if red_walls is not None:
+        trimmed = exclude_drafting_zones(rooms, apartments, words, red_walls, scale)
+        if trimmed is not rooms:
+            terraces = exclude_terraces(trimmed, walls, ink, scale, angles)
+            rooms = extend_terrace_edges(trimmed, terraces, plan.rgb, scale)
+            apartments, owner, notes = group_apartments(rooms, words, scale, options.locale, **grouping)
     warnings.extend(notes if apartments else [*notes, msg(options.locale, "warn_no_apartments")])
     owner, hatch_ink = _paint_owner(owner, rooms, walls & ~openings, band_mask, ink, plan, angles,
                                     stairs, side_spill, fixtures)
+    if red_walls is not None:
+        owner[(red_walls != 0) | red_stair_landing(stairs, red_walls, scale)] = -1
+    if panel_prefix:
+        kept = [i for i, apartment in enumerate(apartments) if apartment.area_m2 >= _MIN_APARTMENT_M2]
+        lookup = np.full(len(apartments) + 1, -1, dtype=np.int16)
+        lookup[kept] = np.arange(len(kept))
+        owner = lookup[owner]
+        apartments = [replace(apartments[i], id=f"{panel_prefix}-A{counter}")
+                      for counter, i in enumerate(kept, 1)]
     protected = white_mask != 0
     apartments = measure_rooms(apartments, rooms.labels, np.where(protected, -1, owner), words, scale, angles, walls & ~openings)
     png = render_overlay(plan.rgb, owner, apartments, protected | hatch_ink)
@@ -109,7 +158,9 @@ def analyze_path(path: str, options: AnalyzeOptions) -> AnalysisResult:
         apartments=tuple(apartments), warnings=tuple(warnings), owner=owner.astype(np.int16), scale=scale,
         colored_png=png, seconds=time.time() - t0,
         extra={"angles_deg": [float(np.degrees(a)) for a in angles], "bands": len(bands),
-               "stair_runs": stair_count},
+               "stair_runs": stair_count,
+               "ocr": {"words": len(words), "living": sum(map(is_living, words)),
+                       "kitchen": sum(map(is_kitchen, words)), "outdoor": sum(map(is_outdoor, words))}},
     )
 
 

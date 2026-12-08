@@ -28,7 +28,9 @@ def _draw_label(image: np.ndarray, original: np.ndarray, mask: np.ndarray, apart
     region = np.s_[top - padding:top + box_height + padding, left - padding:left + width + padding]
     if not np.all(mask[region]):
         return
-    image[region] = original[region]
+    # Keep an apartment-tinted label panel instead of cutting a white hole.
+    factor = (1 - OVERLAY_ALPHA) + OVERLAY_ALPHA * np.asarray(apartment.color) / 255
+    image[region] = np.rint(255 * factor).astype(np.uint8)
     cv2.putText(image, label, (left, top + height), _FONT, font_scale, (0, 0, 0), 1, cv2.LINE_AA)
 
 
