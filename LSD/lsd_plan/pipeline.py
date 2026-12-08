@@ -22,6 +22,7 @@ from .render import render_overlay
 from .rooms import find_rooms
 from .segments import detect_segments
 from .stairs import detect_stairs
+from .terraces import exclude_terraces
 from .types import AnalysisResult
 from .walls import color_linework, extend_openings, faint_linework, swing_openings, wall_masks
 
@@ -70,7 +71,7 @@ def analyze_path(path: str, options: AnalyzeOptions) -> AnalysisResult:
     if np.any(enhanced != walls):
         walls = enhanced
         rooms = find_rooms(walls, scale, band_mask, angles=angles)
-    rooms = finalize(rooms, walls, band_mask, scale)
+    rooms = finalize(exclude_terraces(rooms, walls, ink, scale), walls, band_mask, scale)
     apartments, owner, notes = group_apartments(
         rooms, words, scale, options.locale, openings=openings, wall_mask=walls, stair_mask=stairs,
         floor_captions=floor_captions,

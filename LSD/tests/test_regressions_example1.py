@@ -39,7 +39,17 @@ KITCHEN2 = {
     "middle kitchen stove": (2086, 490),
 }
 # План 2, тераса над кухнею A2 (за зовнішньою стіною): не фарбується (T13).
-TERRACES2 = {"terrace above A2 kitchen": (1020, 570)}
+TERRACES2 = {
+    "terrace above A2 kitchen": (1020, 570),
+    "upper left terrace": (200, 665),
+    "upper middle terrace": (1700, 450),
+    "upper right terrace": (2550, 350),
+    "lower left terrace": (180, 1340),
+    "lower middle-left terrace": (1100, 1260),
+    "lower middle-right terrace": (1700, 1120),
+    "lower right terrace": (2510, 1070),
+    "outside left terrace return": (540, 1400),
+}
 
 
 @pytest.mark.parametrize("name", list(COUNTERS))

@@ -169,3 +169,10 @@ ZONE_RUN_M = 1.0                  # straight wall run that defines a local orien
 ZONE_MARGIN_M = 0.25              # a family also governs where its walls are this much farther
 DOUBLE_WALL_MAX_M = 0.20          # a doorway in a thinner double-line wall is filled across
 BRIDGE_CLEARANCE_PX = 2           # edge bridges outside a zone keep this clearance from parallel ink
+
+# --- outdoor strips ---
+TERRACE_WALL_SAMPLE_M = 0.32
+TERRACE_EDGE_INK_M = 0.06
+TERRACE_MIN_EDGE_M = 1.6
+TERRACE_EDGE_SHARE = 0.35
+TERRACE_MIN_ASPECT = 1.5
