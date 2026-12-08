@@ -227,3 +227,23 @@ def test_fixed_bathrooms_keep_the_whole_partition_unpainted(service_run, flat):
     far = np.flatnonzero(ink[half + 1:]) + half + 1
     assert near.size and far.size and far[0] - near[-1] >= 3
     assert (owners[near[-1]:far[0] + 1] < 0).all()
+
+
+# Hatched drain boards in the kitchen counter rows (T18): the paper between the hatch lines is painted.
+HATCHED_CELLS = {
+    "A1 (left wing)": (1000, 889), "A2 (left wing)": (1373, 1205), "A3": (1955, 1510),
+    "A5": (2426, 1512), "A6": (3038, 1569), "A7": (3538, 1507), "A8": (4154, 1505),
+    "A9": (4650, 1504), "A10": (5265, 1499), "A11": (5761, 1499), "A12": (6610, 1502),
+    "A15 (right wing)": (7918, 937),
+}
+
+
+@pytest.mark.parametrize("name", list(HATCHED_CELLS))
+def test_hatched_drain_boards_filled(run, name):
+    plan, res = run
+    x, y = HATCHED_CELLS[name]
+    window = np.s_[y - 6:y + 7, x - 6:x + 7]
+    paper = plan.gray[window] > 200
+    assert paper.sum() >= 20, f"{name}: probe is not inside a hatched cell"
+    share = float((res.owner[window][paper] >= 0).mean())
+    assert share >= 0.9, f"{name}: only {share:.0%} of the hatched cell is painted"
