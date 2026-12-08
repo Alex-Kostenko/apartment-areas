@@ -11,7 +11,7 @@ import numpy as np
 
 from .config import (APARTMENT_MAX_M2, APARTMENT_MIN_M2, BOUNDARY_MAX_GAP_M,
                      BOUNDARY_MIN_LEN_M, FRAGMENT_M2, FRAGMENT_PARTITION_PREFERENCE_M,
-                     PARTY_WALL_M, SPLIT_LINE_MAX_M, SPLIT_MIN_THICK_M)
+                     PARTY_WALL_M, SPLIT_MIN_THICK_M)
 from .types import Scale
 
 
@@ -231,24 +231,3 @@ def group_interior(anchors, areas, labels, walls, graph, scale):
         sizes[first] += sizes.pop(second)
     return [(tuple(sorted(rooms)), False) for rooms in members.values() if rooms]
 
-
-def attach_line_split(groups, eligible, labels, scale):
-    """Give an ungrouped room to the group it is parted from by a single drawn line only.
-
-    A fixture outline (bath, counter edge) can cut a small piece off a room; that piece
-    has no door of its own, so the door graph leaves it out of every apartment.
-    """
-    owner = {room: index for index, (rooms, _) in enumerate(groups) for room in rooms}
-    extra = {}
-    for (a, b), edge in room_boundaries(labels, scale).items():
-        if edge.length_m < BOUNDARY_MIN_LEN_M or edge.thick_m > SPLIT_LINE_MAX_M:
-            continue
-        for loose, held in ((a, b), (b, a)):
-            if loose in eligible and loose not in owner and held in owner:
-                extra.setdefault(loose, set()).add(owner[held])
-    added = {}
-    for room, targets in extra.items():
-        if len(targets) == 1:
-            added.setdefault(targets.pop(), []).append(room)
-    return [(tuple(sorted(rooms + tuple(added.get(index, ())))), flag)
-            for index, (rooms, flag) in enumerate(groups)]

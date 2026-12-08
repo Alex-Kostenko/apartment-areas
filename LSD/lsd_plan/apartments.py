@@ -8,8 +8,8 @@ from math import hypot, sqrt
 import cv2
 import numpy as np
 
-from .adjacency import adjacency  # noqa: F401  (re-exported)
-from .grouping import attach_line_split, group_interior, party_wall_pairs, refine_groups
+from .adjacency import adjacency, attach_line_split  # noqa: F401  (adjacency re-exported)
+from .grouping import group_interior, party_wall_pairs, refine_groups
 from .config import (MIN_ROOM_INRADIUS_M, MIN_ROOM_M2, LIVING_ANCHOR_MIN_M2, OCR_AREA_TOKEN_GAP_HEIGHT_RATIO, PRINTED_AREA_REL_TOL,
                      TINY_ROOM_M2)
 from .messages import msg

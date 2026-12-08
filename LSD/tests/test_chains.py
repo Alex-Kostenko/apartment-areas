@@ -4,7 +4,8 @@ from __future__ import annotations
 import numpy as np
 
 from lsd_plan.chains import drop_fixture_bands, narrow_chain
-from lsd_plan.grouping import Boundary, attach_line_split, split_oversized
+from lsd_plan.adjacency import attach_line_split
+from lsd_plan.grouping import Boundary, split_oversized
 from lsd_plan.types import Scale, WallBand
 
 SCALE = Scale(70)

@@ -4,8 +4,9 @@ from __future__ import annotations
 import cv2
 import numpy as np
 
-from .config import (OPENING_CONTACT_CORE_M, OPENING_MAX_M, OPENING_ROOM_TOUCH_M,
-                     PARTY_OPENING_MIN_CONTACT_RATIO)
+from .config import (BOUNDARY_MIN_LEN_M, OPENING_CONTACT_CORE_M, OPENING_MAX_M, OPENING_ROOM_TOUCH_M,
+                     PARTY_OPENING_MIN_CONTACT_RATIO, SPLIT_LINE_MAX_M)
+from .grouping import room_boundaries
 from .types import RoomMap, Scale
 
 
@@ -81,3 +82,25 @@ def _connect_contacts(graph, contacts, party_walls):
             if (first, second) not in party_walls or ratio >= PARTY_OPENING_MIN_CONTACT_RATIO:
                 graph[first].add(second)
                 graph[second].add(first)
+
+
+def attach_line_split(groups, eligible, labels, scale):
+    """Give an ungrouped room to the group it is parted from by a single drawn line only.
+
+    A fixture outline (bath, counter edge) can cut a small piece off a room; that piece
+    has no door of its own, so the door graph leaves it out of every apartment.
+    """
+    owner = {room: index for index, (rooms, _) in enumerate(groups) for room in rooms}
+    extra = {}
+    for (a, b), edge in room_boundaries(labels, scale).items():
+        if edge.length_m < BOUNDARY_MIN_LEN_M or edge.thick_m > SPLIT_LINE_MAX_M:
+            continue
+        for loose, held in ((a, b), (b, a)):
+            if loose in eligible and loose not in owner and held in owner:
+                extra.setdefault(loose, set()).add(owner[held])
+    added = {}
+    for room, targets in extra.items():
+        if len(targets) == 1:
+            added.setdefault(targets.pop(), []).append(room)
+    return [(tuple(sorted(rooms + tuple(added.get(index, ())))), flag)
+            for index, (rooms, flag) in enumerate(groups)]
