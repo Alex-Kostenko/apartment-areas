@@ -74,6 +74,8 @@ def analyze_path(path: str, options: AnalyzeOptions) -> AnalysisResult:
     words = run_ocr(plan.rgb, scale=scale) if options.ocr else []
     if options.ocr and not words:
         warnings.append(msg(options.locale, "warn_no_ocr"))
+    # The first labeling only bounds the faint-line pass; floor sealed off inside a room
+    # rejoins it on the final walls, so annotation lines there never become walls.
     rooms = find_rooms(walls, scale, band_mask, angles=angles)
     floor_captions = uses_floor_captions(rooms, words, scale)
     enhanced, openings, swing = _enhance_walls(plan, ink, walls, openings, rooms, angles, stairs, words,
@@ -81,8 +83,10 @@ def analyze_path(path: str, options: AnalyzeOptions) -> AnalysisResult:
     restored = set()
     if np.any(enhanced != walls):
         walls = enhanced
-        relabeled = find_rooms(walls, scale, band_mask, angles=angles)
+        relabeled = find_rooms(walls, scale, band_mask, angles=angles, ink=ink)
         rooms, restored = restore_swing_split_rooms(rooms, relabeled, swing, walls & ~openings, scale)
+    else:
+        rooms = find_rooms(walls, scale, band_mask, angles=angles, ink=ink)
     rooms = finalize(exclude_terraces(rooms, walls, ink, scale), walls, band_mask, scale)
     blocked = _partition_barriers(walls & ~openings, structural, white_mask, scale)
     apartments, owner, notes = group_apartments(

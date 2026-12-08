@@ -11,6 +11,7 @@ from .config import (BOUNDARY_MAX_GAP_M, EXTERIOR_MAX_M2, EXTERIOR_MIN_COMPACTNE
                      EXTERIOR_RECOVERY_MIN_M2, EXTERIOR_RECOVERY_SEAL_M,
                      EXTERIOR_SEAL_M, MIN_ROOM_M2, PAIR_STUB_MIN_LEN_M,
                      MIN_ROOM_INRADIUS_M, PARALLEL_TOL_DEG, TINY_ROOM_M2)
+from .seal_barriers import release_enclosed_seals
 from .types import RoomMap, Scale
 from .walls import directional_close
 from .zones import zone_masks
@@ -59,7 +60,8 @@ def _label_rooms(sealed: np.ndarray, scale: Scale) -> RoomMap:
                    tuple(map(int, areas[room_ids])))
 
 
-def _recover_rooms(rooms: RoomMap, sealed: np.ndarray, scale: Scale) -> RoomMap:
+def _recover_rooms(rooms: RoomMap, sealed: np.ndarray, scale: Scale,
+                   ink: Optional[np.ndarray] = None) -> RoomMap:
     # Scan only the exterior from the first pass, preserving all existing room labels.
     free = rooms.exterior & (sealed == 0)
     count, components, stats, _ = cv2.connectedComponentsWithStats(
@@ -84,14 +86,20 @@ def _recover_rooms(rooms: RoomMap, sealed: np.ndarray, scale: Scale) -> RoomMap:
             areas.append(int(area))
             lookup[label] = len(areas)
     recovered = lookup[components]
-    return RoomMap(rooms.labels + recovered, rooms.exterior & (recovered == 0),
-                   len(areas), tuple(areas))
+    exterior = rooms.exterior & (recovered == 0)
+    joined = rooms.labels + recovered
+    labels, exterior = release_enclosed_seals(joined, exterior, exterior & (sealed != 0), ink, scale)
+    gained = np.bincount(labels[labels != joined], minlength=len(areas) + 1)[1:]
+    return RoomMap(labels, exterior, len(areas), tuple(int(a + g) for a, g in zip(areas, gained)))
 
 
 def find_rooms(wall_mask: np.ndarray, scale: Scale,
                band_mask: Optional[np.ndarray] = None,
-               angles: Iterable[float] = ()) -> RoomMap:
-    """Seal exterior leaks along wall angles in radians and label four-connected rooms."""
+               angles: Iterable[float] = (), ink: Optional[np.ndarray] = None) -> RoomMap:
+    """Seal exterior leaks along wall angles in radians and label four-connected rooms.
+
+    ``ink`` lets floor sealed off inside a recovered room rejoin it.
+    """
     walls = (wall_mask != 0).astype(np.uint8)
     directions = tuple(angles)
     allowed = zone_masks(walls, scale, directions)
@@ -103,9 +111,9 @@ def find_rooms(wall_mask: np.ndarray, scale: Scale,
         if oblique:
             wing_seal = _seal_exterior(walls, scale, oblique, allowed,
                                        EXTERIOR_RECOVERY_SEAL_M, cardinal=False)
-            rooms = _recover_rooms(rooms, wing_seal, scale)
+            rooms = _recover_rooms(rooms, wing_seal, scale, ink)
         wider = _seal_exterior(walls, scale, directions, allowed, EXTERIOR_RECOVERY_SEAL_M)
-        return _recover_rooms(rooms, wider, scale)
+        return _recover_rooms(rooms, wider, scale, ink)
     return rooms
 
 

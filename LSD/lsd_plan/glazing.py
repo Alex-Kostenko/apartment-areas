@@ -9,29 +9,17 @@ fill run between the frame lines.
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass
 
 import cv2
 import numpy as np
 
 from . import config as C
+from .glazing_jambs import jamb_mask
+from .glazing_strip import Strip, fit_strip
 from .types import Scale
 from .zones import angle_families
 
 _SAMPLE_SHARE = 0.45  # sample the frame lines over the middle of the strip span
-
-
-@dataclass(frozen=True)
-class _Strip:
-    center: np.ndarray
-    tangent: np.ndarray
-    normal: np.ndarray
-    half_span: float
-    half_depth: float
-
-    def points(self, along: np.ndarray, across: np.ndarray | float) -> np.ndarray:
-        return (self.center + np.asarray(along)[..., None] * self.tangent
-                + np.asarray(across)[..., None] * self.normal)
 
 
 def exclude_glazed_frames(owner: np.ndarray, ink: np.ndarray, gray: np.ndarray,
@@ -64,7 +52,7 @@ def _frames(closed: np.ndarray, faint: np.ndarray, scale: Scale,
     for index in np.flatnonzero(plausible):
         box = np.s_[y[index]:y[index] + h[index], x[index]:x[index] + w[index]]
         ys, xs = np.nonzero(labels[box] == index)
-        strip = _strip(np.column_stack((xs + x[index], ys + y[index])), int(area[index]), scale, families)
+        strip = fit_strip(np.column_stack((xs + x[index], ys + y[index])), int(area[index]), scale, families)
         if strip is None:
             continue
         jambs = [_jamb(labels, stats, index, strip, side, scale) for side in (-1, 1)]
@@ -73,28 +61,14 @@ def _frames(closed: np.ndarray, faint: np.ndarray, scale: Scale,
             continue
         if sum(lines for _, lines in extents) < C.GLAZING_MIN_LINES:
             continue
-        cut |= _frame_mask(labels, stats, strip, jambs, [edge for edge, _ in extents], scale)
+        edges = [edge for edge, _ in extents]
+        cut |= _frame_mask(labels.shape, strip, edges, scale)
+        for side, jamb in zip((-1, 1), jambs):
+            cut |= jamb_mask(labels, stats, strip, jamb, side, edges, scale)
     return cut
 
 
-def _strip(points: np.ndarray, area: int, scale: Scale, families: tuple[float, ...]) -> _Strip | None:
-    center, sides, angle = cv2.minAreaRect(points.astype(np.float32))
-    depth, span = sorted(side + 1 for side in sides)
-    aligned = any(abs(math.remainder(math.radians(angle) - family, math.pi / 2))
-                  <= math.radians(C.WINDOW_ALIGNMENT_DEG) for family in families)
-    if not (aligned
-            and scale.px(C.GLAZING_DEPTH_M[0]) <= depth <= scale.px(C.GLAZING_DEPTH_M[1])
-            and scale.px(C.GLAZING_SPAN_M[0]) <= span <= scale.px(C.GLAZING_SPAN_M[1])
-            and span >= C.GLAZING_MIN_ASPECT * depth
-            and area >= C.WINDOW_MIN_RECTANGULARITY * depth * span):
-        return None
-    theta = math.radians(angle) + (math.pi / 2 if sides[1] > sides[0] else 0)
-    tangent = np.array([math.cos(theta), math.sin(theta)])
-    normal = np.array([-tangent[1], tangent[0]])
-    return _Strip(np.asarray(center), tangent, normal, span / 2, depth / 2)
-
-
-def _jamb(labels: np.ndarray, stats: np.ndarray, index: int, strip: _Strip, side: int,
+def _jamb(labels: np.ndarray, stats: np.ndarray, index: int, strip: Strip, side: int,
           scale: Scale) -> int | None:
     """Label of the closed jamb box just past one end of the strip, on its axis."""
     reach = np.arange(1, scale.px(C.GLAZING_JAMB_GAP_M) + 1)
@@ -108,7 +82,7 @@ def _jamb(labels: np.ndarray, stats: np.ndarray, index: int, strip: _Strip, side
     return found[0] if low <= stats[found[0], cv2.CC_STAT_AREA] <= high else None
 
 
-def _frame_edge(faint: np.ndarray, strip: _Strip, side: int, scale: Scale) -> tuple[float, int] | None:
+def _frame_edge(faint: np.ndarray, strip: Strip, side: int, scale: Scale) -> tuple[float, int] | None:
     """Offset of the outermost frame line on one side and the number of lines up to it.
 
     Lines are followed across narrow paper gaps. The frame ends at the last line
@@ -135,7 +109,7 @@ def _frame_edge(faint: np.ndarray, strip: _Strip, side: int, scale: Scale) -> tu
     return None if edge is None else (edge, lines)
 
 
-def _is_outline(faint: np.ndarray, strip: _Strip, along: np.ndarray, shoulder: np.ndarray,
+def _is_outline(faint: np.ndarray, strip: Strip, along: np.ndarray, shoulder: np.ndarray,
                 across: float) -> bool:
     """A solid line over the whole strip that continues past both of its ends."""
     rows = across + np.arange(-1, 2)[:, None]
@@ -152,15 +126,10 @@ def _sample(mask: np.ndarray, points: np.ndarray) -> np.ndarray:
     return (mask[y.clip(0, height - 1), x.clip(0, width - 1)] != 0) & valid
 
 
-def _frame_mask(labels: np.ndarray, stats: np.ndarray, strip: _Strip, jambs: list[int],
-                edges: list[float], scale: Scale) -> np.ndarray:
-    mask = np.zeros(labels.shape, np.uint8)
+def _frame_mask(shape: tuple[int, ...], strip: Strip, edges: list[float], scale: Scale) -> np.ndarray:
+    mask = np.zeros(shape, np.uint8)
     half = strip.half_span + scale.px(C.GLAZING_JAMB_GAP_M) / 2
     corners = strip.points(np.array([-half, half, half, -half]),
                            np.array([-edges[0], -edges[0], edges[1], edges[1]]))
     cv2.fillConvexPoly(mask, np.rint(corners).astype(np.int32), 1)
-    for jamb in jambs:
-        x, y, w, h, _ = stats[jamb]
-        box = np.s_[y:y + h, x:x + w]
-        mask[box] |= (labels[box] == jamb).astype(np.uint8)
     return mask
