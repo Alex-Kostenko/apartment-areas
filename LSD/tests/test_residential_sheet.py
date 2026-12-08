@@ -2,6 +2,8 @@
 from pathlib import Path
 import shutil
 
+import cv2
+import numpy as np
 import pytest
 
 from lsd_plan.options import AnalyzeOptions
@@ -67,3 +69,10 @@ def test_full_sheet_keeps_four_apartments_per_residential_floor():
     assert result.owner[3133, 6722] == 11
     assert result.owner[2900, 5090] == -1  # Bathroom partition.
     assert result.owner[3153, 6715] == -1  # Terrace side of the threshold.
+    overlay = cv2.imdecode(np.frombuffer(result.colored_png, dtype=np.uint8), cv2.IMREAD_COLOR)
+    for x, y in ((1095, 3181), (1580, 3056), (3029, 2838), (5793, 988), (4521, 1157)):
+        assert overlay[y, x].min() >= 235, (x, y)
+    assert overlay[3165, 1095].min() < 220  # Apartment fill beside the opening.
+    for x, y in ((964, 3039), (1323, 2933), (2420, 2826), (2778, 2721),
+                 (4606, 1107), (4965, 1002), (6059, 899), (6420, 794)):
+        assert overlay[y, x].min() >= 235, (x, y)

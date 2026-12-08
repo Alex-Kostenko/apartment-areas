@@ -30,7 +30,7 @@ from .pairs import bands_mask, find_wall_bands
 from .plan_io import load_plan
 from .render import render_overlay
 from .residential_sheet import (
-    _MIN_APARTMENT_M2, interior_faces, ground_bath_faces, panel_slice, residential_panels,
+    _MIN_APARTMENT_M2, interior_faces, ground_bath_faces, panel_slice, passage_faces, residential_panels,
     upper_bath_fixture_faces, upper_tub_faces,
 )
 from .room_areas import measure_rooms
@@ -79,7 +79,8 @@ def _analyze_residential_sheet(plan: PlanImage, options: AnalyzeOptions,
         tile = panel_slice(region, plan.gray.shape)
         subplan = replace(plan, gray=plan.gray[tile].copy(), rgb=plan.rgb[tile].copy())
         result = _analyze_plan(subplan, options, t0, panel_prefix=prefix,
-                               panel_faces=interior_faces(prefix, plan.gray.shape, tile))
+                               panel_faces=interior_faces(prefix, plan.gray.shape, tile),
+                               panel_passages=passage_faces(prefix, plan.gray.shape, tile))
         visible = cv2.imdecode(np.frombuffer(result.colored_png, dtype=np.uint8), cv2.IMREAD_COLOR)
         picture[tile] = visible
         owner[tile] = np.where(result.owner >= 0, result.owner + len(apartments), -1)
@@ -94,7 +95,7 @@ def _analyze_residential_sheet(plan: PlanImage, options: AnalyzeOptions,
 
 
 def _analyze_plan(plan: PlanImage, options: AnalyzeOptions, t0: float,
-                  *, panel_prefix: str = "", panel_faces: tuple = ()) -> AnalysisResult:
+                  *, panel_prefix: str = "", panel_faces: tuple = (), panel_passages: tuple = ()) -> AnalysisResult:
     scale = plan.scale
     warnings = [msg(options.locale, "warn_scale_assumed")] if scale.source == "assumed" else []
     ink = ink_map(plan.gray)
@@ -194,7 +195,10 @@ def _analyze_plan(plan: PlanImage, options: AnalyzeOptions, t0: float,
                 apartment = apartments[index]
                 apartments[index] = replace(apartment, room_ids=(*apartment.room_ids, room_id))
     apartments = measure_rooms(apartments, labels, np.where(protected, -1, owner), words, scale, angles, walls & ~openings)
-    png = render_overlay(plan.rgb, owner, apartments, protected | hatch_ink)
+    overlay_mask = protected | hatch_ink
+    for passage in panel_passages:
+        overlay_mask[passage] = True
+    png = render_overlay(plan.rgb, owner, apartments, overlay_mask)
     return AnalysisResult(
         apartments=tuple(apartments), warnings=tuple(warnings), owner=owner.astype(np.int16), scale=scale,
         colored_png=png, seconds=time.time() - t0,
