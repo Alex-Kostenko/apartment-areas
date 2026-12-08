@@ -103,10 +103,11 @@ def _apartment_ids(groups, centers, tokens, labels, order):
     for token in tokens:
         x, y = _center(token)
         direct = room_group.get(int(labels[int(y), int(x)])) if 0 <= x < width and 0 <= y < height else None
-        for index, (cx, cy) in enumerate(centers):
-            candidates.append((index != direct, hypot(x - cx, y - cy), index, token.text))
+        if direct is None:
+            continue  # drawing numbers, section marks and title-block text lie outside every flat
+        candidates.append((hypot(x - centers[direct][0], y - centers[direct][1]), direct, token.text))
     assigned, used = {}, set()
-    for _, _, index, name in sorted(candidates):
+    for _, index, name in sorted(candidates):
         if index not in assigned and name not in used:
             assigned[index] = name
             used.add(name)

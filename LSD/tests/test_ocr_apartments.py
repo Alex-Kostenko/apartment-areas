@@ -221,3 +221,17 @@ def test_floor_plan_keeps_private_lobby_and_room_with_outdoor_caption():
                                             openings=np.zeros_like(walls), floor_captions=True)
     assert [apt.room_ids for apt in apartments] == [(1, 2, 3)]
     assert np.all(owner[labels == 4] == -1)
+
+
+def test_apartment_id_text_outside_every_flat_is_ignored():
+    from lsd_plan.apartments import _apartment_ids
+
+    labels = np.zeros((10, 30), np.int32)
+    labels[:, :10] = 1
+    labels[:, 12:22] = 2
+    groups = [({1}, None), ({2}, None)]
+    centers = [(5, 5), (17, 5)]
+    stray = Word("A470", 26, 4, 28, 6, 90)  # a drawing number beside the plan, on no room
+    inside = Word("A7", 16, 4, 18, 6, 90)
+    assert _apartment_ids(groups, centers, [stray], labels, [0, 1]) == {0: "A1", 1: "A2"}
+    assert _apartment_ids(groups, centers, [stray, inside], labels, [0, 1]) == {1: "A7", 0: "A1"}
