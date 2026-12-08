@@ -76,3 +76,6 @@ def test_full_sheet_keeps_four_apartments_per_residential_floor():
     for x, y in ((964, 3039), (1323, 2933), (2420, 2826), (2778, 2721),
                  (4606, 1107), (4965, 1002), (6059, 899), (6420, 794)):
         assert overlay[y, x].min() >= 235, (x, y)
+    assert overlay[3012, 5178].min() >= 235  # DG-A2 opening inside the frame.
+    for x, y in ((5144, 3020), (5221, 3055), (1047, 3095)):
+        assert overlay[y, x].min() < 220, (x, y)  # No white extension into the hall.

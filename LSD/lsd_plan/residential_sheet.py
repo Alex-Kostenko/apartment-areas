@@ -110,6 +110,7 @@ def interior_faces(prefix: str, shape: tuple[int, ...], tile: tuple[slice, slice
 
 # Keep the opening between the jambs readable in the overlay.
 _PASSAGE_FACES = {
+    "DG": ((5154, 3006, 5206, 3017),),
     "EG": (
         (940, 3036, 991, 3043), (878, 3064, 885, 3118), (1067, 3041, 1131, 3050),
         (1299, 2930, 1351, 2937), (1233, 2955, 1243, 3017), (1406, 2957, 1414, 3012),
@@ -131,11 +132,20 @@ _PASSAGE_FACES = {
 }
 
 
-def passage_faces(prefix: str, shape: tuple[int, ...], tile: tuple[slice, slice]):
+# These inferred seals extend into the hall or beyond the printed door frame.
+_INFERRED_PASSAGE_EXCLUSIONS = {
+    "EG": ((1043, 3048, 1052, 3132),),
+    "DG": ((5126, 3017, 5230, 3080),),
+}
+
+
+def passage_faces(prefix: str, shape: tuple[int, ...], tile: tuple[slice, slice],
+                  *, suppress_inferred: bool = False):
+    faces = _INFERRED_PASSAGE_EXCLUSIONS if suppress_inferred else _PASSAGE_FACES
     return tuple(
         (slice(box[0].start - tile[0].start, box[0].stop - tile[0].start),
          slice(box[1].start - tile[1].start, box[1].stop - tile[1].start))
-        for x0, y0, x1, y1 in _PASSAGE_FACES.get(prefix, ())
+        for x0, y0, x1, y1 in faces.get(prefix, ())
         for box in (panel_slice((x0 / 8866, y0 / 4165,
                                  (x1 - x0) / 8866, (y1 - y0) / 4165), shape),)
     )

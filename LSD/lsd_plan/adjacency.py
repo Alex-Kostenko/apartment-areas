@@ -4,7 +4,8 @@ from __future__ import annotations
 import cv2
 import numpy as np
 
-from .config import (BOUNDARY_MIN_LEN_M, OPENING_CONTACT_CORE_M, OPENING_MAX_M, OPENING_ROOM_TOUCH_M,
+from .config import (BOUNDARY_MIN_LEN_M, DOOR_ARC_TOL_M, DOOR_JAMB_SUPPORT_M, DOOR_RADIUS_M,
+                     OPENING_CONTACT_CORE_M, OPENING_MAX_M, OPENING_ROOM_TOUCH_M,
                      PARTY_OPENING_MIN_CONTACT_RATIO, SPLIT_LINE_MAX_M)
 from .grouping import room_boundaries
 from .types import RoomMap, Scale
@@ -43,10 +44,61 @@ def adjacency(rooms: RoomMap, wall_mask: np.ndarray | None, scale: Scale,
 
 
 def _opening_edges(labels, openings, walls, scale, graph, party_walls):
+    for _, _, _, contacts in _opening_contacts(labels, openings, walls, scale):
+        _connect_contacts(graph, contacts, party_walls)
+    return graph
+
+
+def internal_passage_mask(rooms, openings, walls, stairs, scale, apartments):
+    """Keep detected bridges between two rooms of the same apartment untinted."""
+    result = np.zeros(openings.shape, dtype=bool)
+    if not apartments or not openings.any():
+        return result
+    room_owner = {room: index for index, apartment in enumerate(apartments)
+                  for room in apartment.room_ids}
+    labels = np.where(rooms.exterior, 0, rooms.labels)
+    physical = ((walls != 0) & (openings == 0)).astype(np.uint8)
+    tolerance = scale.px(DOOR_ARC_TOL_M)
+    jambs = cv2.dilate(physical, cv2.getStructuringElement(
+        cv2.MORPH_ELLIPSE, (2 * tolerance + 1,) * 2))
+    for area, bridge, reached, contacts in _opening_contacts(labels, openings, walls, scale):
+        if len(contacts) != 2:
+            continue
+        first, second = (room_owner.get(room) for room, _ in contacts)
+        if first is not None and first == second:
+            if not np.any(reached & (rooms.exterior[area] | (stairs[area] != 0))):
+                if _has_jambs(bridge, area, jambs, scale):
+                    result[area] |= bridge
+    return result
+
+
+def _has_jambs(bridge, area, jambs, scale):
+    """Require wall support beyond both ends along the opening axis."""
+    points = np.column_stack(np.nonzero(bridge)).astype(np.float64)
+    if len(points) < 2:
+        return False
+    centered = points - points.mean(axis=0)
+    _, axes = np.linalg.eigh(centered.T @ centered)
+    axis = axes[:, -1]
+    along = centered @ axis
+    if np.ptp(along) < scale.px(0.75 * DOOR_RADIUS_M[0]):
+        return False
+    center = points.mean(axis=0) + [area[0].start, area[1].start]
+    support = scale.px(DOOR_JAMB_SUPPORT_M)
+    for end, direction in ((along.min(), -1), (along.max(), 1)):
+        offsets = end + direction * np.arange(support, 2 * support + 1)
+        y, x = np.rint(center + offsets[:, None] * axis).astype(int).T
+        valid = (y >= 0) & (y < jambs.shape[0]) & (x >= 0) & (x < jambs.shape[1])
+        if np.count_nonzero(jambs[y[valid], x[valid]]) < len(offsets) / 2:
+            return False
+    return True
+
+
+def _opening_contacts(labels, openings, walls, scale):
     if openings.shape != labels.shape:
         raise ValueError("openings and room labels must have the same shape")
     if not openings.size:
-        return graph
+        return
     _, components, stats, _ = cv2.connectedComponentsWithStats(
         (openings != 0).astype(np.uint8), connectivity=8
     )
@@ -57,14 +109,14 @@ def _opening_edges(labels, openings, walls, scale, graph, party_walls):
     for component, (x, y, w, h, _) in enumerate(stats[1:], 1):
         area = np.s_[max(0, y - reach):min(height, y + h + reach),
                      max(0, x - reach):min(width, x + w + reach)]
-        mask = (components[area] == component).astype(np.uint8)
+        bridge = components[area] == component
+        mask = bridge.astype(np.uint8)
         passable = 1 if walls is None else (walls[area] == 0) | (mask != 0)
         for _ in range(reach):
             mask = cv2.dilate(mask, kernel) & passable
         touching, counts = np.unique(rooms[area][mask != 0], return_counts=True)
         contacts = [(int(room), pixels) for room, pixels in zip(touching, counts) if room > 0]
-        _connect_contacts(graph, contacts, party_walls)
-    return graph
+        yield area, bridge, mask != 0, contacts
 
 
 def _room_cores(labels: np.ndarray, scale: Scale) -> np.ndarray:

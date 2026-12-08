@@ -10,6 +10,7 @@ import cv2
 import numpy as np
 
 from . import config as C
+from .adjacency import internal_passage_mask
 from .chains import drop_fixture_rings
 from .cut_corners import fill_cut_corners
 from .apartments import group_apartments, mixed_outdoor_rooms
@@ -80,7 +81,9 @@ def _analyze_residential_sheet(plan: PlanImage, options: AnalyzeOptions,
         subplan = replace(plan, gray=plan.gray[tile].copy(), rgb=plan.rgb[tile].copy())
         result = _analyze_plan(subplan, options, t0, panel_prefix=prefix,
                                panel_faces=interior_faces(prefix, plan.gray.shape, tile),
-                               panel_passages=passage_faces(prefix, plan.gray.shape, tile))
+                               panel_passages=passage_faces(prefix, plan.gray.shape, tile),
+                               suppressed_passages=passage_faces(prefix, plan.gray.shape, tile,
+                                                                 suppress_inferred=True))
         visible = cv2.imdecode(np.frombuffer(result.colored_png, dtype=np.uint8), cv2.IMREAD_COLOR)
         picture[tile] = visible
         owner[tile] = np.where(result.owner >= 0, result.owner + len(apartments), -1)
@@ -95,7 +98,8 @@ def _analyze_residential_sheet(plan: PlanImage, options: AnalyzeOptions,
 
 
 def _analyze_plan(plan: PlanImage, options: AnalyzeOptions, t0: float,
-                  *, panel_prefix: str = "", panel_faces: tuple = (), panel_passages: tuple = ()) -> AnalysisResult:
+                  *, panel_prefix: str = "", panel_faces: tuple = (), panel_passages: tuple = (),
+                  suppressed_passages: tuple = ()) -> AnalysisResult:
     scale = plan.scale
     warnings = [msg(options.locale, "warn_scale_assumed")] if scale.source == "assumed" else []
     ink = ink_map(plan.gray)
@@ -196,6 +200,10 @@ def _analyze_plan(plan: PlanImage, options: AnalyzeOptions, t0: float,
                 apartments[index] = replace(apartment, room_ids=(*apartment.room_ids, room_id))
     apartments = measure_rooms(apartments, labels, np.where(protected, -1, owner), words, scale, angles, walls & ~openings)
     overlay_mask = protected | hatch_ink
+    inferred = internal_passage_mask(rooms, openings, walls, stairs, scale, apartments)
+    for passage in suppressed_passages:
+        inferred[passage] = False
+    overlay_mask |= inferred
     for passage in panel_passages:
         overlay_mask[passage] = True
     png = render_overlay(plan.rgb, owner, apartments, overlay_mask)
