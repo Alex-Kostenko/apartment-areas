@@ -14,11 +14,14 @@ from lsd_plan.options import AnalyzeOptions
 from lsd_plan.pipeline import analyze_path
 from lsd_plan.plan_io import load_plan
 
+from tests.example2_bathtub_probes import (BATHTUB_RIMS, BATHTUB_WALLS, assert_rim_painted,
+                                           assert_wall_core_unpainted)
 from tests.example2_drain_probes import HATCHED_CELLS, assert_drain_render
 from tests.example2_geometry import PAD, edge_alignment
 from tests.example2_landing_probes import LANDINGS
 from tests.example2_service_probes import (
-    BATHROOM_FLOORS, SERVICE_FLOORS, SERVICE_GAPS, STAIRWALL_STRIPS, STAIRWELL_CLEAR, WINDOW_NICHES,
+    BATHROOM_FLOORS, COUNTER_CELLS, KITCHEN_CELLS, ROIS, SERVICE_FLOORS, SERVICE_GAPS, STAIRWALL_STRIPS,
+    STAIRWELL_CLEAR, WINDOW_NICHES,
 )
 from tests.example2_jamb_probes import A1_FLOOR, FENSTER_PAPER, assert_a1_floor_painted, assert_fenster_paper_unchanged
 from tests.example2_window_probes import FENSTER_WINDOWS, assert_floor_beside_window_painted
@@ -26,25 +29,6 @@ from tests.example2_window_probes import FENSTER_WINDOWS, assert_floor_beside_wi
 SAMPLE = Path(__file__).resolve().parents[2] / "samples" / "example2_input.pdf"
 pytestmark = pytest.mark.skipif(not SAMPLE.exists(), reason="sample PDF missing")
 
-# Області для перевірки «краї заливки йдуть уздовж стін»: (x0, y0, x1, y1)
-ROIS = {
-    "main A3": ((1850, 1350, 2300, 1750), "main"),
-    "left wing": ((600, 700, 1700, 1700), "wing"),
-    "right wing": ((7400, 500, 8800, 1800), "wing"),
-}
-# Кухонні столи вздовж стіни (A3), центри комірок
-COUNTER_CELLS = [(1940, 1435), (1940, 1555), (1940, 1595), (1940, 1635)]
-# Комірки кухонного ряду (мийка, стільниця) в інших секціях і крилах (T14), центри комірок
-KITCHEN_CELLS = {
-    "A2 sink (left wing)": (1395, 1168),
-    "A6 plain counter cell": (3038, 1569),
-    "A8 counter top": (4148, 1440),
-    "A8 sink": (4153, 1478),
-    "A10 sink": (5263, 1448),
-    "A11 counter top": (5761, 1455),
-    "A11 counter low": (5758, 1572),
-    "A13 sink": (7109, 1455),
-}
 # Перетини подвійних перегородок: центр, напрямок поперек, напівдовжина
 PARTITION_CROSSINGS = {
     "A3 counter|bath": ((1966, 1550), (1.0, 0.0), 14),
@@ -248,3 +232,14 @@ def test_floor_beside_fenster_windows_painted(service_run, name):
 def test_a1_floor_beside_its_window_painted(service_run, name):
     """Floor that the exterior seal cut off between the wall corner and the window (T23)."""
     assert_a1_floor_painted(*service_run, name)
+
+
+# Bathtub rims (T24): paper between the rim lines is painted, the room wall beside the tub stays white.
+@pytest.mark.parametrize("name", list(BATHTUB_RIMS))
+def test_bathtub_rims_filled(service_run, name):
+    assert_rim_painted(*service_run, name)
+
+
+@pytest.mark.parametrize("name", list(BATHTUB_WALLS))
+def test_walls_beside_bathtubs_unpainted(service_run, name):
+    assert_wall_core_unpainted(*service_run, name)
