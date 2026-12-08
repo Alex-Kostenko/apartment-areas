@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 import math
+import shutil
 from pathlib import Path
 
 import cv2
 import numpy as np
 import pytest
 
+from lsd_plan.messages import msg
 from lsd_plan.options import AnalyzeOptions
 from lsd_plan.pipeline import analyze_path
 from lsd_plan.plan_io import load_plan
@@ -107,3 +109,15 @@ def test_kitchen_cells_filled(run, name):
     _, res = run
     x, y = KITCHEN_CELLS[name]
     assert (res.owner[y - 2:y + 3, x - 2:x + 3] >= 0).all(), f"{name}: kitchen cell not filled"
+
+
+@pytest.mark.skipif(shutil.which("tesseract") is None, reason="tesseract missing")
+def test_full_resolution_ocr_keeps_the_old_scan_out_of_caption_mode():
+    """Readable B.F. captions on a few rooms must not switch the old scan to caption-driven grouping."""
+    res = analyze_path(str(SAMPLE), AnalyzeOptions(ocr=True))
+    areas = sorted(a.area_m2 for a in res.apartments)
+    assert len(areas) == 15, areas
+    assert areas[0] >= 40, f"a room was split off as a flat: {areas}"
+    no_kitchen = msg("en", "note_no_kitchen")
+    assert sum(no_kitchen in a.notes for a in res.apartments) <= 12, \
+        "German OCR should recognise kitchens in the main block"

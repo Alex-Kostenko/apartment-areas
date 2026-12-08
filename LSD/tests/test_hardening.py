@@ -102,6 +102,11 @@ def test_busy_service_returns_503(monkeypatch):
 def test_tesseract_override_thread_limit_and_coordinate_scaling(monkeypatch):
     monkeypatch.setenv("TESSERACT_CMD", "/fake/custom-tesseract")
     monkeypatch.setenv("OMP_THREAD_LIMIT", "8")
+    monkeypatch.setenv("LSD_TESSDATA_DIR", "/nonexistent")
+    # A sheet above the OCR size cap is shrunk; one tile keeps the scaling check simple.
+    monkeypatch.setattr(ocr.C, "OCR_MAX_SIDE_PX", 4000)
+    monkeypatch.setattr(ocr.C, "OCR_TILE_PX", 5000)
+    ocr._languages.cache_clear()
 
     def run(args, **kwargs):
         assert args[0] == "/fake/custom-tesseract"

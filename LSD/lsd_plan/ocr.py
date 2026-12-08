@@ -1,6 +1,7 @@
 """Recognize plan labels with the Tesseract CLI."""
 from __future__ import annotations
 
+from concurrent.futures import ThreadPoolExecutor
 import csv
 from dataclasses import replace
 from difflib import SequenceMatcher
@@ -20,6 +21,7 @@ import cv2
 import numpy as np
 
 from . import config as C
+from .ocr_tiles import owns, plan_tiles
 from .types import Scale, Word
 
 APARTMENT_ID_RE = re.compile(r"^A\d{1,3}$", re.ASCII)
@@ -31,25 +33,23 @@ _LOG = logging.getLogger(__name__)
 
 
 def run_ocr(
-    rgb: np.ndarray, lang_pref: tuple[str, ...] = ("deu", "eng"), scale: Scale | None = None,
+    rgb: np.ndarray, lang_pref: tuple[str, ...] = C.OCR_LANGUAGES, scale: Scale | None = None,
 ) -> list[Word]:
     """Return recognized words in image coordinates and log OCR failure reasons."""
     try:
         command = os.environ.get("TESSERACT_CMD") or shutil.which("tesseract")
         if not command:
             raise FileNotFoundError("tesseract")
-        langs = _languages(command)
-        language = next((lang for lang in lang_pref if lang in langs), None)
+        tessdata = _tessdata_args()
+        langs = _languages(command, tessdata)
+        language = next((lang for lang in lang_pref if all(part in langs for part in lang.split("+"))), None)
         if language is None:
             _LOG.warning("Tesseract has none of the requested OCR languages")
             return []
         with TemporaryDirectory() as directory:
-            path = Path(directory) / "plan.png"
             image = _ocr_image(rgb)
-            if not cv2.imwrite(str(path), cv2.cvtColor(image, cv2.COLOR_RGB2BGR)):
-                _LOG.warning("Could not write the OCR input image")
-                return []
-            words = _read_words(_tesseract(command, str(path), "stdout", "-l", language, "--psm", "11", "tsv"))
+            args = (*tessdata, "-l", language, "--psm", "11", *_TSV_ARGS)
+            words = _read_tiles(command, args, image, Path(directory))
             x = rgb.shape[1] / image.shape[1]
             y = rgb.shape[0] / image.shape[0]
             return [replace(word, x0=word.x0 * x, x1=word.x1 * x,
@@ -63,6 +63,25 @@ def run_ocr(
     except (OSError, cv2.error) as exc:
         _LOG.warning("Tesseract OCR could not process the image: %s", exc)
     return []
+
+
+def _read_tiles(command: str, args: tuple[str, ...], image: np.ndarray, directory: Path) -> list[Word]:
+    """Recognise full-resolution tiles in parallel; words in image coordinates, each reported once."""
+    bgr = cv2.cvtColor(image, cv2.COLOR_RGB2BGR)
+    tiles = plan_tiles(*image.shape[:2], C.OCR_TILE_PX, C.OCR_TILE_OVERLAP_PX)
+
+    def read(index: int) -> list[Word]:
+        tile = tiles[index]
+        path = directory / f"tile{index}.png"
+        if not cv2.imwrite(str(path), bgr[tile.y0:tile.y1, tile.x0:tile.x1]):
+            raise OSError(f"could not write OCR tile {path.name}")
+        words = _read_words(_tesseract(command, str(path), "stdout", *args))
+        shifted = (replace(w, x0=w.x0 + tile.x0, x1=w.x1 + tile.x0, y0=w.y0 + tile.y0, y1=w.y1 + tile.y0)
+                   for w in words)
+        return [word for word in shifted if owns(tile, word)]
+
+    with ThreadPoolExecutor(max_workers=min(C.OCR_WORKERS, len(tiles))) as pool:
+        return [word for words in pool.map(read, range(len(tiles))) for word in words]
 
 
 def _ocr_image(rgb: np.ndarray) -> np.ndarray:
@@ -83,9 +102,22 @@ def _stderr_snippet(exc: subprocess.SubprocessError) -> str:
     return f": {snippet}" if snippet else ""
 
 
+# TSV through a parameter, not the `tsv` config file: a project-local tessdata has no configs/.
+_TSV_ARGS = ("-c", "tessedit_create_tsv=1", "-c", "tessedit_create_txt=0")
+_DEFAULT_TESSDATA = Path(__file__).resolve().parents[1] / "tessdata"
+
+
+def _tessdata_args() -> tuple[str, ...]:
+    """`--tessdata-dir` for the project-local models (scripts/setup_tessdata.py), if present."""
+    directory = Path(os.environ.get("LSD_TESSDATA_DIR") or _DEFAULT_TESSDATA)
+    if directory.is_dir() and any(directory.glob("*.traineddata")):
+        return ("--tessdata-dir", str(directory))
+    return ()
+
+
 @lru_cache(maxsize=8)
-def _languages(command: str) -> tuple[str, ...]:
-    return tuple(_tesseract(command, "--list-langs").splitlines())
+def _languages(command: str, tessdata: tuple[str, ...] = ()) -> tuple[str, ...]:
+    return tuple(_tesseract(command, *tessdata, "--list-langs").splitlines())
 
 
 def _tesseract(command: str, *args: str) -> str:

@@ -37,6 +37,8 @@ MAX_UPLOAD_BYTES = 50 * 1024 * 1024
 
 # --- OCR, grouping and overlays ---
 OCR_TIMEOUT_SECONDS = 30
+# Tesseract languages by preference; "deu+eng" needs both models (German labels, Latin digits/units).
+OCR_LANGUAGES = ("deu", "eng")
 OCR_LABEL_SIMILARITY = 0.78
 OCR_AREA_TOKEN_GAP_HEIGHT_RATIO = 2.0
 PRINTED_AREA_REL_TOL = 0.10
@@ -110,7 +112,12 @@ MAX_PIXELS = 60_000_000
 MAX_CONCURRENT = 2
 PAPER_SCALE_RANGE = (10.0, 5000.0)
 PX_PER_M_RANGE = (5.0, 400.0)
-OCR_MAX_SIDE_PX = 4000
+# OCR runs on full-resolution tiles (small handwritten labels vanish when a sheet is shrunk);
+# the overlap must exceed the widest label so that one tile sees each label whole.
+OCR_MAX_SIDE_PX = 16000
+OCR_TILE_PX = 2400
+OCR_TILE_OVERLAP_PX = 240
+OCR_WORKERS = 4
 OCR_STDERR_MAX_CHARS = 300
 
 # --- wing junctions and wider facade breaks ---
