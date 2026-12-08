@@ -219,3 +219,10 @@ def test_bathtub_rims_filled(service_run, name):
 @pytest.mark.parametrize("name", list(BATHTUB_WALLS))
 def test_walls_beside_bathtubs_unpainted(service_run, name):
     assert_wall_core_unpainted(*service_run, name)
+
+
+def test_section_7_room_floor_below_exit_is_painted(service_run):
+    plan, result = service_run
+    patch = np.s_[1816:1821, 2223:2228]
+    assert (plan.gray[patch] > 128).all()
+    assert (result.owner[patch] >= 0).all()

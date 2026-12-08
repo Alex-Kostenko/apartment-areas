@@ -26,6 +26,9 @@ WALL_CROSSINGS = {
     "A2/A3 joint wall lower": ((1594, 1614), (1621, 1641)),
     "A1 hatched facade (left wing)": ((831, 624), (855, 594)),
     "A1 hatched facade south-west (left wing)": ((391, 937), (363, 915)),
+    "A1 Zimmer 1 facade return": ((257, 1111), (240, 1131)),
+    "A1 Zimmer 1 facade return lower": ((268, 1117), (249, 1140)),
+
     "A13 bay facade cavity": ((7600, 2112), (7600, 2143)),
     "A11 bay facade cavity": ((5990, 2114), (5990, 2153)),
 }

@@ -13,6 +13,7 @@ from .cut_corners import fill_cut_corners
 from .apartments import group_apartments, mixed_outdoor_rooms
 from .bathtub_rims import drop_bathtub_rims
 from .drain_boards import fill_drain_boards
+from .facade_cells import facade_cells
 from .fill import clean_fill_edges, core_walls, fill_fixture_lines, fill_pockets, finalize
 from .fixtures import Fixture, detect_fixtures, fixture_cores, sanitary_bridge_zone
 from .glazing import exclude_glazed_frames
@@ -131,15 +132,18 @@ def _paint_owner(owner: np.ndarray, rooms: RoomMap, physical_walls: np.ndarray,
     owner = fill_cut_corners(owner, physical_walls, rooms.exterior, stairs, scale)
     # Wall cavities are cleared and stay closed to pocket recovery.
     cavities = wall_cavities(owner, ink, rooms.exterior, fixtures, scale, angles)
-    owner = np.where(cavities, -1, owner).astype(owner.dtype)
-    owner = fill_fixture_lines(fill_pockets(owner, rooms, physical_walls | cavities, scale, ink=ink),
+    facade = facade_cells(ink, rooms.exterior, physical_walls, scale)
+    owner[cavities | facade] = -1
+    owner = fill_fixture_lines(fill_pockets(owner, rooms, physical_walls | cavities | facade, scale, ink=ink),
                                physical_walls, band_mask, scale)
     owner = clean_fill_edges(owner, plan.gray, band_mask, scale, exterior=rooms.exterior)
     owner = fill_stair_side_strips(owner, side_spill, plan.gray, rooms.exterior)
     forbidden = (stairs != 0) | rooms.exterior
     owner, hatch_ink = fill_drain_boards(owner, plan.gray, ink, band_mask != 0, forbidden, scale, angles)
     owner = exclude_window_niches(owner, ink, plan.gray, rooms.exterior, scale, angles)
-    return exclude_glazed_frames(owner, ink, plan.gray, scale, angles), hatch_ink
+    owner = exclude_glazed_frames(owner, ink, plan.gray, scale, angles)
+    owner[facade] = -1
+    return owner, hatch_ink
 
 
 def _enhance_walls(plan: PlanImage, ink: np.ndarray, walls: np.ndarray, openings: np.ndarray,

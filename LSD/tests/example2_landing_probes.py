@@ -7,6 +7,9 @@ Section 11 gets both halves because only its right half was painted (A13).
 LANDINGS = {
     "section 6 (left wing)": (1060, 1210),
     "section 7": (2150, 1650),
+    "section 7 exit beside the 1.25 dimension": (2210, 1758),
+    "section 7 exit at the threshold": (2235, 1795),
+
     "section 8": (3230, 1700),
     "section 9": (4400, 1680),
     "section 10": (5520, 1680),

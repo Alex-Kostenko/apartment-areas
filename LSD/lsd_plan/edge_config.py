@@ -7,6 +7,8 @@ CUT_CORNER_MAX_ASPECT = 4         # area <= aspect * width²: a wedge, not a str
 
 # Paper between two straight parallel wall lines (cavity, hatched core) is wall.
 WALL_CAVITY_LINE_M = 0.9          # straight wall-line run bounding a cavity; door leaves are shorter
+WALL_CAVITY_RETURN_M = 0.40       # shorter return joining a confirmed facade wall
+WALL_CAVITY_RETURN_GAP_M = 0.13   # short end of a scan line can have a larger break
 WALL_CAVITY_LINE_GAP_M = 0.05     # scan breaks bridged along the line
 WALL_CAVITY_LINE_MAX_THICK_M = 0.09  # thicker ink across the run is a wall core or a word
 WALL_CAVITY_WIDTH_M = 0.28        # paper this wide between two lines is wall; wider gaps are floor

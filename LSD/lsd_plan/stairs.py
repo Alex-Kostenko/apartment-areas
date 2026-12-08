@@ -8,6 +8,7 @@ import numpy as np
 
 from . import config as C
 from .segments import seg_angle, seg_length
+from .stair_exits import stair_exit_passages
 from .stair_partners import padded_box, partner_flights
 from .stair_sides import clip_side_allowance
 from .types import Scale
@@ -203,6 +204,10 @@ def stair_masks(segments: np.ndarray, scale: Scale, angles: Iterable[float],
             _add_flight(core, padded_box(core), cores, accepted, mask, core_mask, scale)
     if walls is not None and cores:
         mask, spill = _confine(mask, core_mask, walls, scale, accepted)
+        if ink is not None:
+            exits = stair_exit_passages(ink, mask & ~spill, accepted, scale)
+            mask |= exits
+            spill &= ~exits
     else:
         spill = np.zeros(shape, dtype=bool)
     return mask, spill, len(cores)
