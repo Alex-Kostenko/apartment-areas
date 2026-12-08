@@ -225,7 +225,8 @@ def find_wall_bands(segments: np.ndarray, ink: np.ndarray, scale: Scale, angles)
             length = raw[2] - raw[1]
             if length >= scale.px_per_m * C.PAIR_MIN_LEN_M:
                 longs.append(raw)
-            elif length >= scale.px_per_m * C.PAIR_STUB_MIN_LEN_M:
+            elif (length >= scale.px_per_m * C.PAIR_STUB_MIN_LEN_M
+                  and raw[4] - raw[3] <= scale.px_per_m * C.PAIR_GAP_MAX_M):
                 stubs.append(raw)
     out = [_to_band(r, scale) for r in longs]
     touch = scale.px_per_m * C.PAIR_TOUCH_M
@@ -241,7 +242,6 @@ def find_wall_bands(segments: np.ndarray, ink: np.ndarray, scale: Scale, angles)
                    and cv2.pointPolygonTest(b.polygon, center, False) >= 0 for b in out):
             out.append(band)
     return drop_fixture_bands(out)
-
 def bands_mask(bands, shape) -> np.ndarray:
     """uint8 255 у смугах (включно з проміжком між зовнішніми лініями)."""
     mask = np.zeros(shape[:2], dtype=np.uint8)

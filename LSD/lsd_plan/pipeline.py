@@ -78,7 +78,9 @@ def analyze_path(path: str, options: AnalyzeOptions) -> AnalysisResult:
     warnings.extend(notes)
     if not apartments:
         warnings.append(msg(options.locale, "warn_no_apartments"))
-    owner = fill_fixture_lines(fill_pockets(owner, rooms, walls, scale), walls, band_mask, scale)
+    physical_walls = walls & ~openings
+    owner = fill_fixture_lines(fill_pockets(owner, rooms, physical_walls, scale),
+                               physical_walls, band_mask, scale)
     owner = clean_fill_edges(owner, plan.gray, band_mask, scale, exterior=rooms.exterior)
     png = render_overlay(plan.rgb, owner, apartments, white_mask)
     return AnalysisResult(

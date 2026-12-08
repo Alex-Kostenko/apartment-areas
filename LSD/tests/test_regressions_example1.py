@@ -31,7 +31,13 @@ COUNTERS = {"A1 counter top": (672, 740), "A1 counter mid": (672, 800), "A1 coun
 HALL = {"strip by door": (600, 875), "strip by stairs": (650, 885), "door swing": (545, 930)}
 NICHES = {"kitchen niche": (635, 830), "wc gard": (684, 1012)}
 # План 2, кухня A2 біля сходів: стільниця з плитою вздовж лівої стіни (T12).
-KITCHEN2 = {"A2 counter above stove": (918, 652), "A2 counter below stove": (918, 722)}
+KITCHEN2 = {
+    "A2 counter above stove": (918, 652), "A2 stove": (908, 684),
+    "A2 counter below stove": (918, 722), "A2 counter beside stove": (935, 722),
+    "right counter above stove": (2370, 447), "right stove": (2370, 467),
+    "right counter below stove": (2370, 505), "right counter lower cell": (2370, 595),
+    "middle kitchen stove": (2086, 490),
+}
 # План 2, тераса над кухнею A2 (за зовнішньою стіною): не фарбується (T13).
 TERRACES2 = {"terrace above A2 kitchen": (1020, 570)}
 
@@ -59,6 +65,12 @@ def test_example1_niches_filled(name):
 @pytest.mark.parametrize("name", list(KITCHEN2))
 def test_example1_plan2_kitchen_counter_filled(name):
     assert _filled(_owner(2), *KITCHEN2[name]), f"plan 2 {name}: not filled"
+
+
+@pytest.mark.parametrize("xy", [(895, 652), (2343, 505), (1080, 727)])
+def test_example1_plan2_kitchen_walls_unpainted(xy):
+    x, y = xy
+    assert (_owner(2)[y - 2:y + 3, x - 2:x + 3] < 0).all()
 
 
 @pytest.mark.parametrize("name", list(TERRACES2))
