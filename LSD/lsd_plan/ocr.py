@@ -157,6 +157,12 @@ def is_kitchen(word: Word | str) -> bool:
     return _matches(word, ("kuche", "kueche", "kitchen"))
 
 
+def is_bathroom(word: Word | str) -> bool:
+    text = word.text if isinstance(word, Word) else word
+    text = re.sub(r"\bw\s*\.\s*c\b", "wc", text, flags=re.IGNORECASE)
+    return _matches(text, ("bad", "wc", "dusche", "bath"))
+
+
 def is_common(word: Word | str) -> bool:
     return _matches(word, ("treppenhaus", "podest", "flur", "hausgang", "vorplatz", "lift", "stairs"))
 
@@ -181,8 +187,8 @@ def is_living(word: Word) -> bool:
 
 
 def is_private(word: Word) -> bool:
-    return is_kitchen(word) or is_living(word) or _matches(
-        word, ("zimmer", "esszimmer", "studio", "entree", "bad", "wc"),
+    return is_kitchen(word) or is_bathroom(word) or is_living(word) or _matches(
+        word, ("zimmer", "esszimmer", "studio", "entree"),
     )
 
 
