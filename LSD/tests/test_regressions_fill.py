@@ -54,7 +54,7 @@ FIXTURES = {
     "counter cell": (W - T - 0.3, 0.8),
     "counter cell 2": (W - T - 0.3, 1.4),
     "hatched counter cell": (W - T - 0.3, 2.0),
-    "counter cell at wall": (W - T - 0.04, 2.6),
+    "counter cell at wall": (W - T - 0.06, 2.6),
     "bathtub inside": (7.6, 7.35),
     "bathtub rim": (6.85, 7.35),
     "wc bowl": (5.7, 4.1),

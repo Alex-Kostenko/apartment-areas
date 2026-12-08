@@ -106,30 +106,56 @@ def clean_fill_edges(owner: np.ndarray, gray: np.ndarray, bands: np.ndarray, sca
 
 
 def fill_pockets(owner: np.ndarray, rooms: RoomMap, walls: np.ndarray, scale: Scale) -> np.ndarray:
-    """Assign small enclosed cabinet and bay cells by nearby apartment contact."""
+    """Assign small enclosed cabinet, niche and bay cells by nearby apartment contact.
+
+    Runs in rounds: a cell boxed in between a wall and already assigned cells (the middle
+    of a counter row, the inner cell of a wardrobe) gains its contact from its neighbours.
+    """
     free = (rooms.labels == 0) & (walls == 0) & (~rooms.exterior)
     _, components, stats, _ = cv2.connectedComponentsWithStats(free.astype(np.uint8), connectivity=4)
     low, high = (area * scale.px_per_m**2 for area in C.FILL_POCKET_AREA_M2)
-    min_width = scale.px(C.FILL_POCKET_MIN_WIDTH_M)
-    reach = scale.px(C.FILL_POCKET_CONTACT_M)
-    kernel = _kernel(2 * reach + 1)
-    height, width = owner.shape
+    pending = [index for index, stat in enumerate(stats[1:], 1)
+               if low <= stat[4] <= high and _compact(components, stat, index, scale)]
+    thick = cv2.morphologyEx((walls != 0).astype(np.uint8), cv2.MORPH_OPEN, _kernel(scale.px(C.STRUCTURAL_THICK_M)))
     out = owner.copy()
-    for index, (x, y, w, h, area) in enumerate(stats[1:], 1):
-        if not (low <= area <= high and min(w, h) >= min_width
-                and max(w, h) <= C.FILL_POCKET_MAX_ASPECT * min(w, h)):
-            continue
-        box = np.s_[max(0, y - reach):min(height, y + h + reach),
-                    max(0, x - reach):min(width, x + w + reach)]
-        pocket = components[box] == index
-        rim = (cv2.dilate(pocket.astype(np.uint8), kernel) != 0) & ~pocket
-        region = owner[box]
-        neighbors = region[rim & (region >= 0)]
-        if not neighbors.size or neighbors.size < C.FILL_POCKET_MIN_CONTACT_SHARE * rim.sum():
-            continue
-        votes = np.bincount(neighbors)
-        winner = votes.argmax()
-        if votes[winner] >= C.FILL_POCKET_MIN_OWNER_SHARE * neighbors.size:
-            tile = out[box]
-            tile[pocket & (region < 0)] = winner
+    for _ in range(C.FILL_POCKET_ROUNDS):
+        winners = {index: _pocket_owner(out, components, stats[index], index, thick, scale) for index in pending}
+        settled = {index: winner for index, winner in winners.items() if winner is not None}
+        if not settled:
+            break
+        for index, winner in settled.items():
+            x, y, w, h, _ = stats[index]
+            tile = out[y:y + h, x:x + w]
+            tile[(components[y:y + h, x:x + w] == index) & (tile < 0)] = winner
+        pending = [index for index in pending if index not in settled]
     return out
+
+
+def _compact(components, stat, index, scale):
+    """Wide enough and not elongated, measured on the shape itself (diagonal wall cavities too)."""
+    x, y, w, h, area = stat
+    piece = np.pad((components[y:y + h, x:x + w] == index).astype(np.uint8), 1)
+    width = 2 * float(cv2.distanceTransform(piece, cv2.DIST_L2, cv2.DIST_MASK_PRECISE).max())
+    return width >= scale.px(C.FILL_POCKET_MIN_WIDTH_M) and area <= C.FILL_POCKET_MAX_ASPECT * width ** 2
+
+
+def _pocket_owner(owner, components, stat, index, thick, scale):
+    """The apartment that surrounds a pocket, or None when contact is weak or shared.
+
+    Contact is measured on the rim away from thick walls: a niche boxed into a corner
+    of structural walls counts only its open sides.
+    """
+    x, y, w, h, _ = stat
+    reach = scale.px(C.FILL_POCKET_CONTACT_M)
+    height, width = owner.shape
+    box = np.s_[max(0, y - reach):min(height, y + h + reach), max(0, x - reach):min(width, x + w + reach)]
+    pocket = components[box] == index
+    rim = (cv2.dilate(pocket.astype(np.uint8), _kernel(2 * reach + 1)) != 0) & ~pocket & (thick[box] == 0)
+    region = owner[box]
+    neighbors = region[rim & (region >= 0)]
+    if not neighbors.size or neighbors.size < C.FILL_POCKET_MIN_CONTACT_SHARE * rim.sum():
+        return None
+    votes = np.bincount(neighbors)
+    winner = int(votes.argmax())
+    return winner if votes[winner] >= C.FILL_POCKET_MIN_OWNER_SHARE * neighbors.size else None
+

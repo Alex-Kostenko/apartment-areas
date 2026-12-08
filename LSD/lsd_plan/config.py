@@ -132,6 +132,7 @@ FILL_POCKET_MAX_ASPECT = 4
 FILL_POCKET_CONTACT_M = 0.07
 FILL_POCKET_MIN_CONTACT_SHARE = 0.40
 FILL_POCKET_MIN_OWNER_SHARE = 0.75
+FILL_POCKET_ROUNDS = 4            # cells boxed in by assigned cells are settled in later rounds
 
 # --- swing doors and faint linework ---
 DOOR_RADIUS_M = (0.60, 1.20)
