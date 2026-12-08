@@ -11,12 +11,19 @@ from lsd_plan.types import AnalysisResult, PlanImage
 
 # name: (glazing x0, y0, x1, y1), jamb box centers
 FENSTER_WINDOWS = {
-    "A4 Zimmer 1": ((1783, 1763, 1867, 1805), ((1764, 1787), (1885, 1787))),
-    "A4 Zimmer 2": ((2366, 1793, 2451, 1833), ((2348, 1815), (2469, 1816))),
-    "A6 Zimmer 2": ((2912, 1762, 2997, 1802), ((2894, 1784), (3014, 1785))),
-    "A7 Zimmer 2": ((3467, 1789, 3554, 1829), ((3450, 1813), (3572, 1808))),
-    "A9 Zimmer 2": ((4585, 1786, 4669, 1824), ((4567, 1809), (4684, 1805))),
+    "A4 Zimmer 1": ((1783, 1764, 1867, 1804), ((1764, 1787), (1885, 1787))),
+    "A4 Zimmer 2": ((2366, 1793, 2451, 1832), ((2348, 1815), (2469, 1816))),
+    "A6 Zimmer 2": ((2912, 1763, 2997, 1801), ((2894, 1784), (3014, 1785))),
+    "A7 Zimmer 2": ((3467, 1790, 3554, 1828), ((3450, 1813), (3572, 1808))),
+    "A9 Zimmer 2": ((4585, 1786, 4669, 1823), ((4567, 1809), (4684, 1805))),
     "A11 Zimmer 2": ((5697, 1782, 5780, 1822), ((5679, 1806), (5798, 1806))),
+    # Same frames without a readable caption.
+    "A8 Zimmer 2": ((4031, 1757, 4117, 1797), ((4012, 1780), (4134, 1780))),
+    "A10 Zimmer 2": ((5143, 1756, 5229, 1794), ((5125, 1778), (5247, 1777))),
+}
+# Diagonal frames in the wings: glass strip center and jamb box centers.
+FENSTER_WING_POINTS = {
+    "A2 Zimmer (left wing)": ((1149, 1401), (1101, 1365), (1193, 1441)),
 }
 PAPER_MIN_GRAY = 200
 MAX_CHANGED_SHARE = 0.01
@@ -30,9 +37,12 @@ def _render(result: AnalysisResult) -> np.ndarray:
 
 
 def assert_window_paper_unchanged(plan: PlanImage, result: AnalysisResult, name: str) -> None:
-    (x0, y0, x1, y1), jambs = FENSTER_WINDOWS[name]
     rgb = _render(result)
-    boxes = [np.s_[y0:y1 + 1, x0:x1 + 1]] + [np.s_[y - 2:y + 3, x - 2:x + 3] for x, y in jambs]
+    if name in FENSTER_WING_POINTS:
+        boxes = [np.s_[y - 2:y + 3, x - 2:x + 3] for x, y in FENSTER_WING_POINTS[name]]
+    else:
+        (x0, y0, x1, y1), jambs = FENSTER_WINDOWS[name]
+        boxes = [np.s_[y0:y1 + 1, x0:x1 + 1]] + [np.s_[y - 2:y + 3, x - 2:x + 3] for x, y in jambs]
     for box in boxes:
         paper = plan.gray[box] > PAPER_MIN_GRAY
         assert paper.any(), f"{name}: probe {box} has no paper"

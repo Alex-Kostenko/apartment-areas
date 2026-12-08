@@ -212,4 +212,18 @@ WINDOW_SHOULDER_M = (0.10, 0.24)
 WINDOW_JAMB_TOL_M = 0.13
 WINDOW_JAMB_SHARE = 0.40
 
+# --- glazed frames drawn across a wall between two rooms ("Fenster") ---
+GLAZING_SPAN_M = (0.80, 2.2)       # clear glass strip between the jamb boxes
+GLAZING_DEPTH_M = (0.13, 0.30)     # wider than the core of a thin wall
+GLAZING_MIN_ASPECT = 4.0
+GLAZING_JAMB_AREA_M2 = (0.03, 0.20)  # closed jamb box at each end of the strip
+GLAZING_JAMB_GAP_M = 0.08          # jamb line between the strip and its box
+GLAZING_LINE_SHARE = 0.40          # a dashed frame line covers this share of the span
+GLAZING_LINE_GAP_M = 0.12          # paper between frame lines; the floor is wider
+GLAZING_SHOULDER_M = (0.03, 0.15)  # the outermost line runs past the strip ends
+GLAZING_SHOULDER_SHARE = 0.60
+GLAZING_OUTLINE_SHARE = 0.80       # the outermost line is solid, unlike a caption below it
+GLAZING_REACH_M = 0.45             # frame lines beyond the strip on one side
+GLAZING_MIN_LINES = 4              # frame lines on both sides, outlines included
+
 from .fixture_config import *  # noqa: F403

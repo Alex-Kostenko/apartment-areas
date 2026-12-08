@@ -13,6 +13,7 @@ from .apartments import group_apartments, mixed_outdoor_rooms
 from .drain_boards import fill_drain_boards
 from .fill import clean_fill_edges, core_walls, fill_fixture_lines, fill_pockets, finalize
 from .fixtures import Fixture, detect_fixtures, fixture_cores, sanitary_bridge_zone
+from .glazing import exclude_glazed_frames
 from .ink import ink_map
 from .messages import msg
 from .captions import uses_floor_captions
@@ -123,7 +124,8 @@ def _paint_owner(owner: np.ndarray, rooms: RoomMap, physical_walls: np.ndarray,
     owner = fill_stair_side_strips(owner, side_spill, plan.gray, rooms.exterior)
     forbidden = (stairs != 0) | rooms.exterior
     owner, hatch_ink = fill_drain_boards(owner, plan.gray, ink, band_mask != 0, forbidden, scale, angles)
-    return exclude_window_niches(owner, ink, plan.gray, rooms.exterior, scale, angles), hatch_ink
+    owner = exclude_window_niches(owner, ink, plan.gray, rooms.exterior, scale, angles)
+    return exclude_glazed_frames(owner, ink, plan.gray, scale, angles), hatch_ink
 
 
 def _enhance_walls(plan: PlanImage, ink: np.ndarray, walls: np.ndarray, openings: np.ndarray,

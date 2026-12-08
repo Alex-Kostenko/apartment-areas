@@ -20,7 +20,8 @@ from tests.example2_landing_probes import LANDINGS
 from tests.example2_service_probes import (
     BATHROOM_FLOORS, SERVICE_FLOORS, SERVICE_GAPS, STAIRWALL_STRIPS, STAIRWELL_CLEAR, WINDOW_NICHES,
 )
-from tests.example2_window_probes import (FENSTER_WINDOWS, assert_floor_beside_window_painted,
+from tests.example2_window_probes import (FENSTER_WINDOWS, FENSTER_WING_POINTS,
+                                          assert_floor_beside_window_painted,
                                           assert_window_paper_unchanged)
 
 SAMPLE = Path(__file__).resolve().parents[2] / "samples" / "example2_input.pdf"
@@ -234,7 +235,7 @@ def test_stairwell_landings_unpainted(service_run, name):
 
 
 # Glazed "Fenster" frames in the walls of Zimmer 1/2 (T21): paper between frame lines stays original.
-@pytest.mark.parametrize("name", list(FENSTER_WINDOWS))
+@pytest.mark.parametrize("name", [*FENSTER_WINDOWS, *FENSTER_WING_POINTS])
 def test_fenster_windows_unpainted(service_run, name):
     assert_window_paper_unchanged(*service_run, name)
 
