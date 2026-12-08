@@ -29,7 +29,7 @@ def _filled(owner, x, y, r=2):
 COUNTERS = {"A1 counter top": (672, 740), "A1 counter mid": (672, 800), "A1 counter low": (672, 840),
             "A2 counter top": (912, 625), "A2 counter mid": (912, 700), "A2 counter low": (912, 740)}
 HALL = {"strip by door": (600, 875), "strip by stairs": (650, 885), "door swing": (545, 930)}
-NICHES = {"kitchen niche": (635, 830), "wc gard": (395, 1035)}
+NICHES = {"kitchen niche": (635, 830), "wc gard": (684, 1012)}
 
 
 @pytest.mark.parametrize("name", list(COUNTERS))
