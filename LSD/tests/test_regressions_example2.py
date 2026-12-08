@@ -132,3 +132,17 @@ def test_a4_room_corner_under_window_filled(run, xy):
     _, res = run
     x, y = xy
     assert (res.owner[y - 2:y + 3, x - 2:x + 3] >= 0).all(), f"A4 corner at {xy} not filled"
+
+
+# Window niches in the thickness of the outer wall stay unpainted (T16); Codex adds probes for the other windows.
+WINDOW_NICHES = {
+    "A5 W.C. window": (2345, 1397),
+    "A4 hall window": (2058, 1793),
+}
+
+
+@pytest.mark.parametrize("name", list(WINDOW_NICHES))
+def test_window_niches_unpainted(run, name):
+    _, res = run
+    x, y = WINDOW_NICHES[name]
+    assert not (res.owner[y - 2:y + 3, x - 2:x + 3] >= 0).any(), f"{name}: window niche painted"
