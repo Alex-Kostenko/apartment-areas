@@ -105,7 +105,8 @@ def clean_fill_edges(owner: np.ndarray, gray: np.ndarray, bands: np.ndarray, sca
     return out
 
 
-def fill_pockets(owner: np.ndarray, rooms: RoomMap, walls: np.ndarray, scale: Scale) -> np.ndarray:
+def fill_pockets(owner: np.ndarray, rooms: RoomMap, walls: np.ndarray, scale: Scale,
+                 *, ink: np.ndarray | None = None) -> np.ndarray:
     """Assign small enclosed cabinet, niche, bathtub and bay cells by nearby apartment contact.
 
     Small rooms left out of every apartment (a bathtub or closet outlined by lines,
@@ -115,11 +116,32 @@ def fill_pockets(owner: np.ndarray, rooms: RoomMap, walls: np.ndarray, scale: Sc
     of a counter row, the inner cell of a wardrobe) gains its contact from its neighbours.
     """
     free = ((rooms.labels == 0) | (owner < 0)) & (walls == 0) & (~rooms.exterior)
+    thick = cv2.morphologyEx((walls != 0).astype(np.uint8), cv2.MORPH_OPEN, _kernel(scale.px(C.STRUCTURAL_THICK_M)))
+    components, stats, pending, rejected = _pocket_components(free, scale)
+    out = _assign_pockets(owner, components, stats, pending, thick, scale)
+    if ink is None or not rejected:
+        return out
+    # Thin fixture dividers can disappear from the wall mask, joining a row
+    # of cells into one elongated pocket. Use ink only to subdivide these
+    # candidates, keeping the original walls and ownership checks.
+    split = np.zeros(len(stats), dtype=bool)
+    split[rejected] = True
+    cells, boxes, candidates, _ = _pocket_components(split[components] & (ink == 0), scale)
+    return _assign_pockets(out, cells, boxes, candidates, thick, scale)
+
+
+def _pocket_components(free: np.ndarray, scale: Scale) -> tuple[np.ndarray, np.ndarray, list[int], list[int]]:
     _, components, stats, _ = cv2.connectedComponentsWithStats(free.astype(np.uint8), connectivity=4)
     low, high = (area * scale.px_per_m**2 for area in C.FILL_POCKET_AREA_M2)
-    pending = [index for index, stat in enumerate(stats[1:], 1)
-               if low <= stat[4] <= high and _compact(components, stat, index, scale)]
-    thick = cv2.morphologyEx((walls != 0).astype(np.uint8), cv2.MORPH_OPEN, _kernel(scale.px(C.STRUCTURAL_THICK_M)))
+    pending, rejected = [], []
+    for index, stat in enumerate(stats[1:], 1):
+        if low <= stat[4] <= high:
+            (pending if _compact(components, stat, index, scale) else rejected).append(index)
+    return components, stats, pending, rejected
+
+
+def _assign_pockets(owner: np.ndarray, components: np.ndarray, stats: np.ndarray,
+                    pending: list[int], thick: np.ndarray, scale: Scale) -> np.ndarray:
     out = owner.copy()
     for _ in range(C.FILL_POCKET_ROUNDS):
         winners = {index: _pocket_owner(out, components, stats[index], index, thick, scale) for index in pending}
@@ -134,7 +156,7 @@ def fill_pockets(owner: np.ndarray, rooms: RoomMap, walls: np.ndarray, scale: Sc
     return out
 
 
-def _compact(components, stat, index, scale):
+def _compact(components: np.ndarray, stat: np.ndarray, index: int, scale: Scale) -> bool:
     """Wide enough and not elongated, measured on the shape itself (diagonal wall cavities too)."""
     x, y, w, h, area = stat
     piece = np.pad((components[y:y + h, x:x + w] == index).astype(np.uint8), 1)
@@ -142,7 +164,8 @@ def _compact(components, stat, index, scale):
     return width >= scale.px(C.FILL_POCKET_MIN_WIDTH_M) and area <= C.FILL_POCKET_MAX_ASPECT * width ** 2
 
 
-def _pocket_owner(owner, components, stat, index, thick, scale):
+def _pocket_owner(owner: np.ndarray, components: np.ndarray, stat: np.ndarray,
+                  index: int, thick: np.ndarray, scale: Scale) -> int | None:
     """The apartment that surrounds a pocket, or None when contact is weak or shared.
 
     Contact is measured on the rim away from thick walls: a niche boxed into a corner
