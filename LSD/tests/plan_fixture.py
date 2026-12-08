@@ -24,10 +24,10 @@ class Fixture:
     def to_px(self, x_m: float, y_m: float) -> tuple:
         """Координати точки плану (м, від зовнішнього кута будівлі) у пікселях готового зображення."""
         w, h = SIZE_M
-        if self.mirror:
-            x_m = w - x_m
         x = (x_m + MARGIN_M) * PX_PER_M
         y = (y_m + MARGIN_M) * PX_PER_M
+        if self.mirror:  # canvas[:, ::-1] maps pixel column X to (width - 1 - X)
+            x = int((w + 2 * MARGIN_M) * PX_PER_M) - 1 - x
         cx, cy = self.image.shape[1] / 2, self.image.shape[0] / 2
         a = math.radians(self.angle_deg)
         ox, oy = self._origin_center()

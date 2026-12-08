@@ -16,6 +16,7 @@ PAIR_STUB_MIN_LEN_M = 0.4         # короткий відрізок — лиш
 PAIR_TOUCH_M = 0.06
 PAIR_MIN_OVERLAP = 0.6            # частка перекриття проєкцій двох відрізків
 PAIR_MAX_LINES = 3                # ланцюг із 2–3 ліній; 4+ — вікно
+FIXTURE_RING_MAX_M2 = 2.5         # a band ring enclosing this little area is a bathtub/tray rim
 CHAIN_SPLIT_RATIO = 1.4           # 3-line chain with one gap this much wider: thin wall + fixture line
 LINE_MIN_THICK_M = 0.025          # скани: лінія 1–2 px
 
@@ -126,12 +127,13 @@ FILL_EDGE_INK_MAX_GRAY = 155
 FILL_EDGE_EXTERIOR_REACH_M = 0.25
 FILL_HOLE_SLIVER_WIDTH_M = 0.22
 FILL_HOLE_SLIVER_ASPECT = 8
-FILL_POCKET_AREA_M2 = (0.12, 0.55)
+FILL_POCKET_AREA_M2 = (0.12, 1.6)
 FILL_POCKET_MIN_WIDTH_M = 0.28
 FILL_POCKET_MAX_ASPECT = 4
 FILL_POCKET_CONTACT_M = 0.07
 FILL_POCKET_MIN_CONTACT_SHARE = 0.40
 FILL_POCKET_MIN_OWNER_SHARE = 0.75
+FILL_LINE_CLOSE_M = 0.04          # outline ink this thin inside one apartment's fill is painted
 FILL_POCKET_ROUNDS = 4            # cells boxed in by assigned cells are settled in later rounds
 
 # --- swing doors and faint linework ---

@@ -106,12 +106,15 @@ def clean_fill_edges(owner: np.ndarray, gray: np.ndarray, bands: np.ndarray, sca
 
 
 def fill_pockets(owner: np.ndarray, rooms: RoomMap, walls: np.ndarray, scale: Scale) -> np.ndarray:
-    """Assign small enclosed cabinet, niche and bay cells by nearby apartment contact.
+    """Assign small enclosed cabinet, niche, bathtub and bay cells by nearby apartment contact.
+
+    Small rooms left out of every apartment (a bathtub or closet outlined by lines,
+    with no door of its own) are candidates too.
 
     Runs in rounds: a cell boxed in between a wall and already assigned cells (the middle
     of a counter row, the inner cell of a wardrobe) gains its contact from its neighbours.
     """
-    free = (rooms.labels == 0) & (walls == 0) & (~rooms.exterior)
+    free = ((rooms.labels == 0) | (owner < 0)) & (walls == 0) & (~rooms.exterior)
     _, components, stats, _ = cv2.connectedComponentsWithStats(free.astype(np.uint8), connectivity=4)
     low, high = (area * scale.px_per_m**2 for area in C.FILL_POCKET_AREA_M2)
     pending = [index for index, stat in enumerate(stats[1:], 1)
@@ -159,3 +162,22 @@ def _pocket_owner(owner, components, stat, index, thick, scale):
     winner = int(votes.argmax())
     return winner if votes[winner] >= C.FILL_POCKET_MIN_OWNER_SHARE * neighbors.size else None
 
+
+def fill_fixture_lines(owner: np.ndarray, walls: np.ndarray, bands: np.ndarray, scale: Scale) -> np.ndarray:
+    """Paint thin outline ink (bathtub rims, counter edges) that lies inside one apartment's fill.
+
+    Thick walls and wall bands stay white; a closing of each apartment only reaches
+    lines enclosed by its own fill on both sides.
+    """
+    thick = cv2.morphologyEx((walls != 0).astype(np.uint8), cv2.MORPH_OPEN, _kernel(scale.px(C.STRUCTURAL_THICK_M)))
+    lines = (walls != 0) & (thick == 0) & (bands == 0) & (owner < 0)
+    close = _kernel(2 * scale.px(C.FILL_LINE_CLOSE_M) + 1)
+    out = owner.copy()
+    for index in np.unique(owner[owner >= 0]):
+        ys, xs = np.nonzero(owner == index)
+        box = np.s_[ys.min():ys.max() + 1, xs.min():xs.max() + 1]
+        closed = cv2.morphologyEx((owner[box] == index).astype(np.uint8), cv2.MORPH_CLOSE, close,
+                                  borderType=cv2.BORDER_CONSTANT, borderValue=0)
+        tile = out[box]
+        tile[(closed != 0) & lines[box] & (tile < 0)] = index
+    return out

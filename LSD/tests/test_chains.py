@@ -58,3 +58,14 @@ def test_split_uses_wall_contact_for_door_less_parts():
     graph = {1: {2}, 2: {1}, 3: set()}   # room 3 was attached by wall contact only
     parts = split_oversized([((1, 2, 3), False)], areas, bounds, graph)
     assert sorted(p[0] for p in parts) == [(1,), (2, 3)]
+
+
+def test_small_closed_band_ring_is_a_bathtub_rim():
+    from lsd_plan.chains import drop_fixture_rings
+    tub = [_band(0, 7, 0, 56, "partition"), _band(126, 133, 0, 56, "partition"),
+           _band(0, 133, 0, 7, "partition"), _band(0, 133, 49, 56, "partition")]
+    long_wall = _band(200, 208, 0, 300, "partition")
+    assert drop_fixture_rings(tub + [long_wall], (320, 320), SCALE) == [long_wall]
+    big = [_band(0, 7, 0, 300, "partition"), _band(293, 300, 0, 300, "partition"),
+           _band(0, 300, 0, 7, "partition"), _band(0, 300, 293, 300, "partition")]
+    assert drop_fixture_rings(big, (320, 320), SCALE) == big

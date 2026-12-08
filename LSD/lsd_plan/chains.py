@@ -64,3 +64,25 @@ def drop_fixture_bands(bands: List[WallBand]) -> List[WallBand]:
             for other in partitions)
 
     return [band for band in bands if band.kind == "partition" or not beside_partition(band)]
+
+
+def drop_fixture_rings(bands: List[WallBand], shape: tuple, scale: Scale) -> List[WallBand]:
+    """Drop bands that close a small ring on their own: a bathtub or shower tray rim, not a wall."""
+    if not bands:
+        return bands
+    masks = []
+    for band in bands:
+        mask = np.zeros(shape[:2], dtype=np.uint8)
+        cv2.fillPoly(mask, [np.rint(band.polygon).astype(np.int32)], 1)
+        masks.append(mask)
+    union = np.clip(sum(masks), 0, 1).astype(np.uint8)
+    count, components, stats, _ = cv2.connectedComponentsWithStats(union, connectivity=8)
+    limit = C.FIXTURE_RING_MAX_M2 * scale.px_per_m ** 2
+    ring = np.zeros(count, dtype=bool)
+    for index, (x, y, w, h, _) in enumerate(stats[1:], 1):
+        piece = (components[y:y + h, x:x + w] == index).astype(np.uint8)
+        contours, hierarchy = cv2.findContours(piece, cv2.RETR_CCOMP, cv2.CHAIN_APPROX_SIMPLE)
+        outer = [c for c, link in zip(contours, hierarchy[0]) if link[3] < 0] if hierarchy is not None else []
+        holes = hierarchy is not None and bool((hierarchy[0][:, 3] >= 0).any())
+        ring[index] = holes and sum(cv2.contourArea(c) for c in outer) <= limit
+    return [band for band, mask in zip(bands, masks) if not ring[components[mask != 0]].any()]

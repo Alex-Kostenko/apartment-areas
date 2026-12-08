@@ -8,8 +8,9 @@ import time
 import numpy as np
 
 from . import config as C
+from .chains import drop_fixture_rings
 from .apartments import group_apartments, mixed_outdoor_rooms
-from .fill import clean_fill_edges, fill_pockets, finalize
+from .fill import clean_fill_edges, fill_fixture_lines, fill_pockets, finalize
 from .ink import ink_map
 from .messages import msg
 from .ocr import has_floor_prefix, run_ocr
@@ -50,7 +51,7 @@ def analyze_path(path: str, options: AnalyzeOptions) -> AnalysisResult:
     ink = ink_map(plan.gray)
     segments = detect_segments(plan.gray, scale)
     angles = dominant_angles(segments, scale)
-    bands = find_wall_bands(segments, ink, scale, angles)
+    bands = drop_fixture_rings(find_wall_bands(segments, ink, scale, angles), plan.gray.shape, scale)
     partitions = [b for b in bands if b.kind == "partition"]
     band_mask = bands_mask(bands, plan.gray.shape)
     white_mask = bands_mask(partitions, plan.gray.shape)
@@ -77,7 +78,7 @@ def analyze_path(path: str, options: AnalyzeOptions) -> AnalysisResult:
     warnings.extend(notes)
     if not apartments:
         warnings.append(msg(options.locale, "warn_no_apartments"))
-    owner = fill_pockets(owner, rooms, walls, scale)
+    owner = fill_fixture_lines(fill_pockets(owner, rooms, walls, scale), walls, band_mask, scale)
     owner = clean_fill_edges(owner, plan.gray, band_mask, scale, exterior=rooms.exterior)
     png = render_overlay(plan.rgb, owner, apartments, white_mask)
     return AnalysisResult(
