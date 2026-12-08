@@ -30,6 +30,10 @@ COUNTERS = {"A1 counter top": (672, 740), "A1 counter mid": (672, 800), "A1 coun
             "A2 counter top": (912, 625), "A2 counter mid": (912, 700), "A2 counter low": (912, 740)}
 HALL = {"strip by door": (600, 875), "strip by stairs": (650, 885), "door swing": (545, 930)}
 NICHES = {"kitchen niche": (635, 830), "wc gard": (684, 1012)}
+# План 2, кухня A2 біля сходів: стільниця з плитою вздовж лівої стіни (T12).
+KITCHEN2 = {"A2 counter above stove": (918, 652), "A2 counter below stove": (918, 722)}
+# План 2, тераса над кухнею A2 (за зовнішньою стіною): не фарбується (T13).
+TERRACES2 = {"terrace above A2 kitchen": (1020, 570)}
 
 
 @pytest.mark.parametrize("name", list(COUNTERS))
@@ -50,3 +54,14 @@ def test_example1_bathroom_filled(xy):
 @pytest.mark.parametrize("name", list(NICHES))
 def test_example1_niches_filled(name):
     assert _filled(_owner(2), *NICHES[name]), f"plan 2 {name}: not filled"
+
+
+@pytest.mark.parametrize("name", list(KITCHEN2))
+def test_example1_plan2_kitchen_counter_filled(name):
+    assert _filled(_owner(2), *KITCHEN2[name]), f"plan 2 {name}: not filled"
+
+
+@pytest.mark.parametrize("name", list(TERRACES2))
+def test_example1_plan2_terrace_unpainted(name):
+    x, y = TERRACES2[name]
+    assert not (_owner(2)[y - 2:y + 3, x - 2:x + 3] >= 0).any(), f"plan 2 {name}: painted"
