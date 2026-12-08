@@ -20,6 +20,8 @@ from tests.example2_landing_probes import LANDINGS
 from tests.example2_service_probes import (
     BATHROOM_FLOORS, SERVICE_FLOORS, SERVICE_GAPS, STAIRWALL_STRIPS, STAIRWELL_CLEAR, WINDOW_NICHES,
 )
+from tests.example2_window_probes import (FENSTER_WINDOWS, assert_floor_beside_window_painted,
+                                          assert_window_paper_unchanged)
 
 SAMPLE = Path(__file__).resolve().parents[2] / "samples" / "example2_input.pdf"
 pytestmark = pytest.mark.skipif(not SAMPLE.exists(), reason="sample PDF missing")
@@ -229,3 +231,14 @@ def test_stairwell_landings_unpainted(service_run, name):
     patch = np.s_[y - 2:y + 3, x - 2:x + 3]
     assert (plan.gray[patch] > 128).all(), f"{name}: probe touches ink"
     assert (res.owner[patch] < 0).all(), f"{name}: landing painted"
+
+
+# Glazed "Fenster" frames in the walls of Zimmer 1/2 (T21): paper between frame lines stays original.
+@pytest.mark.parametrize("name", list(FENSTER_WINDOWS))
+def test_fenster_windows_unpainted(service_run, name):
+    assert_window_paper_unchanged(*service_run, name)
+
+
+@pytest.mark.parametrize("name", list(FENSTER_WINDOWS))
+def test_floor_beside_fenster_windows_painted(service_run, name):
+    assert_floor_beside_window_painted(*service_run, name)
