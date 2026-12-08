@@ -10,7 +10,7 @@ import numpy as np
 from .config import (BOUNDARY_MAX_GAP_M, EXTERIOR_MAX_M2, EXTERIOR_MIN_COMPACTNESS,
                      EXTERIOR_RECOVERY_MIN_M2, EXTERIOR_RECOVERY_SEAL_M,
                      EXTERIOR_SEAL_M, MIN_ROOM_M2, PAIR_STUB_MIN_LEN_M,
-                     PARALLEL_TOL_DEG)
+                     MIN_ROOM_INRADIUS_M, PARALLEL_TOL_DEG, TINY_ROOM_M2)
 from .types import RoomMap, Scale
 from .walls import directional_close
 from .zones import zone_masks
@@ -107,3 +107,30 @@ def find_rooms(wall_mask: np.ndarray, scale: Scale,
         wider = _seal_exterior(walls, scale, directions, allowed, EXTERIOR_RECOVERY_SEAL_M)
         return _recover_rooms(rooms, wider, scale)
     return rooms
+
+
+def restore_swing_split_rooms(before: RoomMap, after: RoomMap, swing: np.ndarray, physical: np.ndarray,
+                            scale: Scale) -> tuple[RoomMap, set[int]]:
+    """Retain small enclosed rooms erased by a swing chord through their floor."""
+    if not swing.any():
+        return after, set()
+    obstructed = np.unique(before.labels[(after.labels > 0) | after.exterior | (physical != 0)])
+    candidates = np.setdiff1d(np.unique(before.labels[swing != 0]), obstructed)
+    tiny = [int(room) for room in candidates if room > 0
+            and before.areas_px[room - 1] < TINY_ROOM_M2 * scale.px_per_m**2]
+    if not tiny:
+        return after, set()
+    lookup = np.zeros(before.count + 1, dtype=np.int32)
+    restored = range(after.count + 1, after.count + 1 + len(tiny))
+    lookup[tiny] = restored
+    areas = after.areas_px + tuple(before.areas_px[room - 1] for room in tiny)
+    return RoomMap(after.labels + lookup[before.labels], after.exterior, len(areas), areas), set(restored)
+
+
+def exclude_wall_cavities(labels: np.ndarray, walls: np.ndarray, scale: Scale) -> np.ndarray:
+    """Drop long free-space slivers inside double walls, including diagonal walls."""
+    distance = cv2.distanceTransform((walls == 0).astype(np.uint8), cv2.DIST_L2, cv2.DIST_MASK_PRECISE)
+    radius = np.zeros(int(labels.max()) + 1, dtype=distance.dtype)
+    np.maximum.at(radius, labels.ravel(), distance.ravel())
+    keep = radius >= MIN_ROOM_INRADIUS_M * scale.px_per_m
+    return np.where(keep[labels], labels, 0)

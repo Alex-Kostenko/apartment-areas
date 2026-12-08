@@ -23,7 +23,7 @@ from .orientation import dominant_angles
 from .pairs import bands_mask, find_wall_bands
 from .plan_io import load_plan
 from .render import render_overlay
-from .rooms import find_rooms
+from .rooms import find_rooms, restore_swing_split_rooms
 from .sanitary_partitions import recover_sanitary_partitions
 from .segments import detect_segments
 from .stair_sides import fill_stair_side_strips
@@ -76,17 +76,19 @@ def analyze_path(path: str, options: AnalyzeOptions) -> AnalysisResult:
         warnings.append(msg(options.locale, "warn_no_ocr"))
     rooms = find_rooms(walls, scale, band_mask, angles=angles)
     floor_captions = uses_floor_captions(rooms, words, scale)
-    enhanced, openings = _enhance_walls(plan, ink, walls, openings, rooms, angles, stairs, words,
-                                        floor_captions, fixtures, zone)
+    enhanced, openings, swing = _enhance_walls(plan, ink, walls, openings, rooms, angles, stairs, words,
+                                               floor_captions, fixtures, zone)
+    restored = set()
     if np.any(enhanced != walls):
         walls = enhanced
-        rooms = find_rooms(walls, scale, band_mask, angles=angles)
+        relabeled = find_rooms(walls, scale, band_mask, angles=angles)
+        rooms, restored = restore_swing_split_rooms(rooms, relabeled, swing, walls & ~openings, scale)
     rooms = finalize(exclude_terraces(rooms, walls, ink, scale), walls, band_mask, scale)
     blocked = _partition_barriers(walls & ~openings, structural, white_mask, scale)
     apartments, owner, notes = group_apartments(
         rooms, words, scale, options.locale, openings=openings, wall_mask=walls, stair_mask=stairs,
         floor_captions=floor_captions, fixtures=fixtures, partitions=partitions,
-        blocked=blocked,
+        blocked=blocked, restored=restored,
     )
     warnings.extend(notes if apartments else [*notes, msg(options.locale, "warn_no_apartments")])
     owner, hatch_ink = _paint_owner(owner, rooms, walls & ~openings, band_mask, ink, plan, angles,
@@ -131,7 +133,7 @@ def _paint_owner(owner: np.ndarray, rooms: RoomMap, physical_walls: np.ndarray,
 def _enhance_walls(plan: PlanImage, ink: np.ndarray, walls: np.ndarray, openings: np.ndarray,
                    rooms: RoomMap, angles: tuple[float, ...], stairs: np.ndarray, words: list[Word],
                    floor_captions: bool, fixtures: tuple[Fixture, ...], zone: np.ndarray
-                   ) -> tuple[np.ndarray, np.ndarray]:
+                   ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     colored = color_linework(plan.rgb, plan.scale, angles)
     if colored is None:
         mixed = mixed_outdoor_rooms(rooms, words)
@@ -145,4 +147,4 @@ def _enhance_walls(plan: PlanImage, ink: np.ndarray, walls: np.ndarray, openings
     swing = swing_openings(ink, walls & ~openings, plan.scale, angles,
                            require_leaf=not floor_captions, fixture_core=fixture_cores(fixtures, ink.shape, plan.scale))
     swing &= (stairs == 0) & (zone == 0)
-    return walls | swing, openings | swing
+    return walls | swing, openings | swing, swing

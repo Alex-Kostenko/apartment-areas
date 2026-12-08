@@ -133,7 +133,7 @@ def _clear_gap_contacts(labels: np.ndarray, scale: Scale) -> dict[tuple[int, int
 def recover_service_doorways(graph: dict[int, set[int]], detached: set[int], faces: np.ndarray,
                              blocked: np.ndarray, eligible: set[int], scale: Scale
                              ) -> dict[int, set[int]]:
-    """Restore an unambiguous doorway where the exterior seal split clear floor space."""
+    """Restore an unambiguous doorway across an artificial seal in clear floor space."""
     if not detached:
         return graph
     links: dict[int, set[int]] = defaultdict(set)

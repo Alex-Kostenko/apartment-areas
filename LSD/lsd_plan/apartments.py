@@ -5,7 +5,6 @@ from collections import defaultdict, deque
 import colorsys
 from math import hypot, sqrt
 
-import cv2
 import numpy as np
 
 from .adjacency import adjacency, attach_line_split  # noqa: F401  (adjacency re-exported)
@@ -14,11 +13,12 @@ from .fixtures import Fixture
 from .private_rooms import (attach_private_rooms, detached_private_rooms, recover_service_doorways,
                             room_kinds, service_barriers)
 from .grouping import group_interior, party_wall_pairs, refine_groups
-from .config import (MIN_ROOM_INRADIUS_M, OCR_ID_MIN_CONFIDENCE, MIN_ROOM_M2, LIVING_ANCHOR_MIN_M2, OCR_AREA_TOKEN_GAP_HEIGHT_RATIO, PRINTED_AREA_REL_TOL,
+from .config import (OCR_ID_MIN_CONFIDENCE, MIN_ROOM_M2, LIVING_ANCHOR_MIN_M2, OCR_AREA_TOKEN_GAP_HEIGHT_RATIO, PRINTED_AREA_REL_TOL,
                      TINY_ROOM_M2)
 from .messages import msg
 from .ocr import (APARTMENT_ID_RE, floor_areas, has_floor_prefix, is_common, is_kitchen,
                   is_living, is_outdoor, is_private, is_shared_landing, parse_printed_area)
+from .rooms import exclude_wall_cavities
 from .stairs import exclude_stair_rooms
 from .types import Apartment, RoomMap, Scale, WallBand, Word
 
@@ -172,26 +172,18 @@ def _apartments(groups, geometry, labels, words, words_by_room, kitchens, scale,
     return apartments, owner
 
 
-def _exclude_wall_cavities(labels: np.ndarray, walls: np.ndarray, scale: Scale) -> np.ndarray:
-    """Drop long free-space slivers inside double walls, including diagonal walls."""
-    distance = cv2.distanceTransform((walls == 0).astype(np.uint8), cv2.DIST_L2, cv2.DIST_MASK_PRECISE)
-    radius = np.zeros(int(labels.max()) + 1, dtype=distance.dtype)
-    np.maximum.at(radius, labels.ravel(), distance.ravel())
-    keep = radius >= MIN_ROOM_INRADIUS_M * scale.px_per_m
-    return np.where(keep[labels], labels, 0)
-
-
 def group_apartments(
     rooms: RoomMap, words: list[Word], scale: Scale, locale: str,
     openings: np.ndarray | None = None, wall_mask: np.ndarray | None = None,
     stair_mask: np.ndarray | None = None, *, floor_captions: bool = False,
     fixtures: tuple[Fixture, ...] = (), partitions: tuple[WallBand, ...] = (), blocked: np.ndarray | None = None,
+    restored: set[int] | None = None,
 ) -> tuple[list[Apartment], np.ndarray, list[str]]:
     """Group rooms, returning apartments, zero-based ownership and localized warnings."""
     labels = exclude_stair_rooms(np.where(rooms.exterior, 0, rooms.labels), stair_mask)
     thick_walls = frozenset()
     if openings is not None and wall_mask is not None and labels.size and labels.any():
-        labels = _exclude_wall_cavities(labels, wall_mask, scale)
+        labels = exclude_wall_cavities(labels, wall_mask, scale)
         thick_walls = party_wall_pairs(labels, wall_mask, scale)
     words_by_room = _room_words(labels, words)
     graph = adjacency(rooms, wall_mask, scale, openings, party_walls=thick_walls)
@@ -200,12 +192,19 @@ def group_apartments(
         room for room, tokens in words_by_room.items()
         if _excluded_caption(tokens, floor_captions)
     }
+    barriers = service_barriers(rooms.exterior, blocked, stair_mask)
+    if restored and wall_mask is not None and openings is not None:
+        # Verify the real doorway independently of the swing chord that erased the room.
+        physical = (wall_mask != 0) & (openings == 0)
+        graph = {room: neighbors - restored if room not in restored else set()
+                 for room, neighbors in graph.items()}
+        graph = recover_service_doorways(graph, restored & eligible, labels, barriers | physical, eligible, scale)
+        eligible -= {room for room in restored if not graph.get(room)}
     kitchens = {room for room in eligible if any(map(is_kitchen, words_by_room.get(room, ())))}
     room_m2 = {r: float(geometry[0][r]) / scale.px_per_m**2 for r in eligible}
     kinds = room_kinds(labels, room_m2, fixtures, words_by_room, scale)
     private = {r for r, kind in kinds.items() if kind != "unknown"}
     faces = labels if wall_mask is None else np.where(wall_mask, 0, labels)
-    barriers = service_barriers(rooms.exterior, blocked, stair_mask)
     detached = detached_private_rooms(kinds, graph, room_m2) if wall_mask is not None and not floor_captions else set()
     if wall_mask is not None and detached:
         graph = recover_service_doorways(graph, detached, faces, barriers | (wall_mask != 0), eligible, scale)
