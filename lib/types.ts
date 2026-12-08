@@ -1,3 +1,4 @@
+import type { Engine } from "./engine";
 import type { Locale } from "./i18n/locales";
 
 export interface Region {
@@ -27,6 +28,8 @@ export interface ApartmentResult {
   color: [number, number, number];
   areaM2: number;
   rooms: RoomInfo[];
+  /** Кількість приміщень, коли бекенд не віддає їх список (Python LSD). */
+  roomCount?: number;
   /** Позиція підпису на зображенні (px у системі координат результату). */
   labelX: number;
   labelY: number;
@@ -48,6 +51,8 @@ export interface PlanResult {
   areaCalibration?: { factor: number; used: number; total: number; applied: boolean };
   /** PNG (base64) кольорового плану. */
   coloredPng: string;
+  /** Яким аналізатором отримано результат. */
+  engine?: Engine;
 }
 
 export interface AnalyzeOptions {

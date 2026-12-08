@@ -46,6 +46,7 @@ export default function PlanTool({ locale, text }: WithLocale) {
     fd.set("maxOpeningM", params.opening);
     fd.set("ocr", params.ocr ? "on" : "off");
     fd.set("commonKeywords", params.keywords);
+    fd.set("engine", params.engine);
     setPhase("analyze");
     setResult(null);
     startTransition(async () => {

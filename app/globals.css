@@ -25,6 +25,15 @@ body { margin:0; background:var(--bg); color:var(--ink); font:15px/1.5 system-ui
 label { display:flex; flex-direction:column; gap:4px; font-size:14px; }
 label small { color:var(--muted); font-size:12px; }
 label.check { flex-direction:row; align-items:center; gap:8px; }
+fieldset.engine { border:0; padding:0; margin:0; display:flex; flex-direction:column; gap:4px; font-size:14px; grid-column:1 / -1; }
+fieldset.engine legend { padding:0; margin-bottom:4px; }
+fieldset.engine small { color:var(--muted); font-size:12px; }
+.seg { display:inline-flex; align-self:flex-start; border:1px solid var(--line); border-radius:10px; overflow:hidden; }
+.seg label { flex-direction:row; align-items:center; padding:8px 14px; cursor:pointer; background:#fff; }
+.seg label + label { border-inline-start:1px solid var(--line); }
+.seg label.on { background:var(--accent); color:#fff; font-weight:600; }
+.seg input { position:absolute; opacity:0; pointer-events:none; }
+.seg label:has(input:focus-visible) { outline:2px solid var(--accent); outline-offset:-2px; }
 input[type=text], input:not([type]) { border:1px solid var(--line); border-radius:8px; padding:8px 10px; font:inherit; }
 button.primary { background:var(--accent); color:#fff; border:0; border-radius:10px; padding:11px 20px; font:inherit; font-weight:600; cursor:pointer; }
 button.primary:disabled { opacity:.6; cursor:progress; }

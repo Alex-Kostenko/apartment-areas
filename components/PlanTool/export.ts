@@ -4,7 +4,7 @@ export function toCsv(plans: PlanResult[]): string {
   const rows = ["plan,id,area_m2,confidence,rooms,notes"];
   for (const p of plans)
     for (const a of p.apartments)
-      rows.push([p.regionIndex, a.id, a.areaM2, a.confidence, a.rooms.length, `"${a.notes.join(" | ").replace(/"/g, "'")}"`].join(","));
+      rows.push([p.regionIndex, a.id, a.areaM2, a.confidence, a.roomCount ?? a.rooms.length, `"${a.notes.join(" | ").replace(/"/g, "'")}"`].join(","));
   return rows.join("\n");
 }
 

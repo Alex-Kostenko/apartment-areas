@@ -1,5 +1,6 @@
 import { fmt } from "@/lib/i18n/locales";
 import type { PreviewResponse } from "@/app/actions";
+import EnginePicker from "./EnginePicker";
 import type { Params, WithText } from "../types";
 
 interface ParamsFormProps extends WithText {
@@ -15,6 +16,7 @@ export default function ParamsForm({ params, onChange, preview, text }: ParamsFo
       : text.scaleTextHint;
   return (
     <div className="grid">
+      <EnginePicker engine={params.engine} onChange={(engine) => onChange({ engine })} text={text} />
       <label>
         {text.paperScale}
         <input value={params.paperScale} onChange={(e) => onChange({ paperScale: e.target.value })} inputMode="numeric" />
