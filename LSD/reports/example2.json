@@ -1,7 +1,7 @@
 {
   "iou": {
-    "iou_raw": 0.8478773346078912,
-    "iou": 0.9167947779737752,
+    "iou_raw": 0.8471207717201623,
+    "iou": 0.917538906510241,
     "aligned": true
   },
   "apartments": 15,
@@ -9,18 +9,13 @@
   "matches": [
     {
       "printed": "A14",
-      "measured": 61.0,
-      "rel_error": 0.001
+      "measured": 61.1,
+      "rel_error": 0.002
     },
     {
       "printed": "A5",
       "measured": 64.1,
       "rel_error": 0.004
-    },
-    {
-      "printed": "A1",
-      "measured": 105.5,
-      "rel_error": 0.005
     },
     {
       "printed": "A9",
@@ -38,14 +33,24 @@
       "rel_error": 0.008
     },
     {
+      "printed": "A1",
+      "measured": 106.1,
+      "rel_error": 0.01
+    },
+    {
       "printed": "A7",
       "measured": 83.6,
       "rel_error": 0.013
     },
     {
       "printed": "A2",
-      "measured": 86.0,
-      "rel_error": 0.019
+      "measured": 86.1,
+      "rel_error": 0.017
+    },
+    {
+      "printed": "A10",
+      "measured": 59.1,
+      "rel_error": 0.029
     },
     {
       "printed": "A3",
@@ -53,64 +58,59 @@
       "rel_error": 0.032
     },
     {
-      "printed": "A10",
-      "measured": 58.9,
-      "rel_error": 0.032
-    },
-    {
-      "printed": "A6",
-      "measured": 64.7,
-      "rel_error": 0.036
-    },
-    {
       "printed": "A11",
       "measured": 83.8,
       "rel_error": 0.038
     },
     {
+      "printed": "A6",
+      "measured": 65.9,
+      "rel_error": 0.054
+    },
+    {
       "printed": "A4",
-      "measured": 58.2,
-      "rel_error": 0.056
+      "measured": 58.4,
+      "rel_error": 0.06
     },
     {
       "printed": "A8",
-      "measured": 66.3,
-      "rel_error": 0.062
+      "measured": 67.4,
+      "rel_error": 0.08
     }
   ],
   "areas": {
-    "A1": 105.5,
-    "A2": 94.4,
+    "A1": 106.1,
+    "A2": 94.5,
     "A3": 52.3,
-    "A4": 58.2,
-    "A5": 66.3,
+    "A4": 58.4,
+    "A5": 67.4,
     "A6": 64.1,
-    "A7": 86.0,
-    "A8": 61.0,
+    "A7": 86.1,
+    "A8": 61.1,
     "A9": 83.8,
-    "A10": 58.9,
+    "A10": 59.1,
     "A11": 81.4,
     "A12": 79.4,
     "A13": 114.3,
-    "A14": 64.7,
+    "A14": 65.9,
     "A15": 83.6
   },
   "rel_error": {
-    "A1": 0.005,
-    "A2": 0.078,
+    "A1": 0.01,
+    "A2": 0.079,
     "A3": 0.032,
-    "A4": 0.056,
-    "A5": 0.03,
+    "A4": 0.06,
+    "A5": 0.047,
     "A6": 0.026,
-    "A7": 0.042,
-    "A8": -0.022,
+    "A7": 0.044,
+    "A8": -0.021,
     "A9": 0.037,
-    "A10": -0.033,
+    "A10": -0.03,
     "A11": 0.009,
     "A12": 0.018,
     "A13": -0.008,
-    "A14": 0.061,
+    "A14": 0.08,
     "A15": 0.045
   },
-  "seconds": 39.4
+  "seconds": 67.7
 }
