@@ -10,6 +10,7 @@ import numpy as np
 from . import config as C
 from .chains import drop_fixture_rings
 from .apartments import group_apartments, mixed_outdoor_rooms
+from .bathtub_rims import drop_bathtub_rims
 from .drain_boards import fill_drain_boards
 from .fill import clean_fill_edges, core_walls, fill_fixture_lines, fill_pockets, finalize
 from .fixtures import Fixture, detect_fixtures, fixture_cores, sanitary_bridge_zone
@@ -115,7 +116,8 @@ def _partition_barriers(walls: np.ndarray, structural: np.ndarray, partitions: n
 
 def _wall_bands(segments: np.ndarray, ink: np.ndarray, scale: Scale, angles: tuple[float, ...],
                 zone: np.ndarray, fixtures: tuple[Fixture, ...]) -> tuple[WallBand, ...]:
-    detected = tuple(drop_fixture_rings(find_wall_bands(segments, ink, scale, angles), ink.shape, scale))
+    rings_dropped = drop_fixture_rings(find_wall_bands(segments, ink, scale, angles), ink.shape, scale)
+    detected = drop_bathtub_rims(rings_dropped, fixtures, scale)
     return detected + recover_sanitary_partitions(ink, zone, fixtures, detected, scale)
 
 

@@ -53,6 +53,8 @@ TERRACES2 = {
 # Treppenhaus/Geschosspodest below the flight in both plans: shared, never painted (T19).
 LANDINGS = {(1, "plan 1 left"): (750, 847), (1, "plan 1 right"): (2233, 633),
             (2, "plan 2 left"): (783, 783), (2, "plan 2 right"): (2233, 570)}
+# План 1, папір між лініями борту ванни в BAD/WC: заливається (T24).
+BATHTUB_RIMS1 = {"left Bad/WC tub rim": ((1567, 748), 2), "right Bad/WC tub rim": ((2912, 738), 1)}
 
 
 @pytest.mark.parametrize("name", list(COUNTERS))
@@ -96,3 +98,9 @@ def test_example1_plan2_terrace_unpainted(name):
 def test_example1_landings_unpainted(key):
     x, y = LANDINGS[key]
     assert not (_owner(key[0])[y - 2:y + 3, x - 2:x + 3] >= 0).any(), f"{key[1]} landing: painted"
+
+
+@pytest.mark.parametrize("name", list(BATHTUB_RIMS1))
+def test_example1_bathtub_rims_filled(name):
+    (x, y), radius = BATHTUB_RIMS1[name]
+    assert _filled(_owner(1), x, y, radius), f"plan 1 {name}: not filled"
