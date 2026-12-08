@@ -21,6 +21,7 @@ class AnalyzeOptions:
     max_opening_m: float = C.OPENING_MAX_M
     ocr: bool = True
     locale: str = DEFAULT_LOCALE
+    repeats: bool = True                  # consensus of totals inside proven repeat groups
 
 
 def _num(value, default, lo, hi, *, clamp=False):
@@ -58,4 +59,5 @@ def build_options(form: dict, *, pdf: bool = False) -> AnalyzeOptions:
         max_opening_m=_num(form.get("max_opening_m"), C.OPENING_MAX_M, 0.6, 3.0),
         ocr=str(form.get("ocr", "on")).lower() not in ("off", "false", "0"),
         locale=locale if locale in LOCALES else DEFAULT_LOCALE,
+        repeats=str(form.get("repeats", "on")).lower() not in ("off", "false", "0"),
     )

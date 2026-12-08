@@ -10,41 +10,33 @@ import cv2
 import numpy as np
 
 from . import config as C
-from .adjacency import internal_passage_mask
-from .chains import drop_fixture_rings
-from .cut_corners import fill_cut_corners
-from .apartments import group_apartments, mixed_outdoor_rooms
-from .bathtub_rims import drop_bathtub_rims
-from .drain_boards import fill_drain_boards
-from .facade_cells import facade_cells
+from .room_thresholds import confirmed_passages
+from .apartments import group_apartments
 from .drafting_zones import exclude_drafting_zones, extend_terrace_edges, red_stair_landing, thick_red_walls
-from .fill import clean_fill_edges, core_walls, fill_fixture_lines, fill_pockets, finalize
-from .fixtures import Fixture, detect_fixtures, fixture_cores, sanitary_bridge_zone
-from .glazing import exclude_glazed_frames
+from .fill import finalize
+from .fixtures import detect_fixtures, sanitary_bridge_zone
 from .ink import ink_map
+from .owner_paint import paint_owner as _paint_owner, wall_bands as _wall_bands
 from .messages import msg
 from .captions import uses_floor_captions
 from .ocr import is_kitchen, is_living, is_outdoor, run_ocr
 from .options import AnalyzeOptions
 from .orientation import dominant_angles
-from .pairs import bands_mask, find_wall_bands
+from .pairs import bands_mask
 from .plan_io import load_plan
-from .render import render_overlay
 from .residential_sheet import (
     _MIN_APARTMENT_M2, interior_faces, ground_bath_faces, panel_slice, passage_faces, residential_panels,
     upper_bath_fixture_faces, upper_tub_faces,
 )
+from .repeat_stage import PlanParts, render_final
 from .room_areas import measure_rooms
 from .rooms import find_rooms, restore_swing_split_rooms
-from .sanitary_partitions import recover_sanitary_partitions
 from .segments import detect_segments
-from .stair_sides import fill_stair_side_strips
 from .stairs import stair_masks
 from .terraces import exclude_terraces
-from .types import AnalysisResult, PlanImage, RoomMap, Scale, WallBand, Word
-from .wall_cavities import wall_cavities
-from .walls import color_linework, extend_openings, faint_linework, swing_openings, wall_masks
-from .windows import exclude_window_niches
+from .types import AnalysisResult, PlanImage
+from .wall_enhance import enhance_walls as _enhance_walls, partition_barriers as _partition_barriers
+from .walls import wall_masks
 
 
 def analyze_bytes(data: bytes, filename: str, options: AnalyzeOptions) -> AnalysisResult:
@@ -73,33 +65,40 @@ def analyze_path(path: str, options: AnalyzeOptions) -> AnalysisResult:
 
 def _analyze_residential_sheet(plan: PlanImage, options: AnalyzeOptions,
                                panels: tuple[tuple[float, ...], ...], t0: float) -> AnalysisResult:
-    picture = cv2.cvtColor(plan.rgb, cv2.COLOR_RGB2BGR)
     owner = np.full(plan.gray.shape, -1, dtype=np.int16)
+    walls = np.zeros(plan.gray.shape, dtype=bool)
+    overlay = np.zeros(plan.gray.shape, dtype=bool)
     apartments, warnings, details = [], [], []
     for prefix, region in zip(("EG", "OG", "DG"), panels):
         tile = panel_slice(region, plan.gray.shape)
         subplan = replace(plan, gray=plan.gray[tile].copy(), rgb=plan.rgb[tile].copy())
-        result = _analyze_plan(subplan, options, t0, panel_prefix=prefix,
+        part = _collect_plan(subplan, options, t0, panel_prefix=prefix,
                                panel_faces=interior_faces(prefix, plan.gray.shape, tile),
                                panel_passages=passage_faces(prefix, plan.gray.shape, tile),
                                suppressed_passages=passage_faces(prefix, plan.gray.shape, tile,
                                                                  suppress_inferred=True))
-        visible = cv2.imdecode(np.frombuffer(result.colored_png, dtype=np.uint8), cv2.IMREAD_COLOR)
-        picture[tile] = visible
-        owner[tile] = np.where(result.owner >= 0, result.owner + len(apartments), -1)
-        apartments.extend(result.apartments)
-        warnings.extend(result.warnings)
-        details.append({"floor": prefix, "apartments": len(result.apartments), **result.extra["ocr"]})
-    success, encoded = cv2.imencode(".png", picture)
-    if not success:
-        raise ValueError("Could not encode the plan overlay")
-    return AnalysisResult(tuple(apartments), tuple(dict.fromkeys(warnings)), owner, plan.scale,
-                          encoded.tobytes(), time.time() - t0, {"residential_panels": details})
+        owner[tile] = np.where(part.owner >= 0, part.owner + len(apartments), -1)
+        walls[tile], overlay[tile] = part.walls, part.overlay_mask
+        apartments.extend(part.apartments)
+        warnings.extend(part.warnings)
+        details.append({"floor": prefix, "apartments": len(part.apartments), **part.extra["ocr"]})
+    # One consensus over every panel, one render: panels never decide repeats alone.
+    parts = PlanParts(tuple(apartments), owner, walls, overlay, tuple(dict.fromkeys(warnings)),
+                      {"residential_panels": details})
+    final, png, extra = render_final(parts, plan.rgb, plan.scale, repeats=options.repeats)
+    return AnalysisResult(final, parts.warnings, owner, plan.scale, png, time.time() - t0, extra)
 
 
-def _analyze_plan(plan: PlanImage, options: AnalyzeOptions, t0: float,
+def _analyze_plan(plan: PlanImage, options: AnalyzeOptions, t0: float, **panel) -> AnalysisResult:
+    part = _collect_plan(plan, options, t0, **panel)
+    apartments, png, extra = render_final(part, plan.rgb, plan.scale, repeats=options.repeats)
+    return AnalysisResult(apartments, part.warnings, part.owner.astype(np.int16), plan.scale, png,
+                          time.time() - t0, extra)
+
+
+def _collect_plan(plan: PlanImage, options: AnalyzeOptions, t0: float,
                   *, panel_prefix: str = "", panel_faces: tuple = (), panel_passages: tuple = (),
-                  suppressed_passages: tuple = ()) -> AnalysisResult:
+                  suppressed_passages: tuple = ()) -> PlanParts:
     scale = plan.scale
     warnings = [msg(options.locale, "warn_scale_assumed")] if scale.source == "assumed" else []
     ink = ink_map(plan.gray)
@@ -198,76 +197,17 @@ def _analyze_plan(plan: PlanImage, options: AnalyzeOptions, t0: float,
                 labels[bath][owner[bath] == index] = room_id
                 apartment = apartments[index]
                 apartments[index] = replace(apartment, room_ids=(*apartment.room_ids, room_id))
-    apartments = measure_rooms(apartments, labels, np.where(protected, -1, owner), words, scale, angles, walls & ~openings)
-    overlay_mask = protected | hatch_ink
-    inferred = internal_passage_mask(rooms, openings, walls, stairs, scale, apartments)
-    for passage in suppressed_passages:
-        inferred[passage] = False
-    overlay_mask |= inferred
-    for passage in panel_passages:
-        overlay_mask[passage] = True
-    png = render_overlay(plan.rgb, owner, apartments, overlay_mask)
-    return AnalysisResult(
-        apartments=tuple(apartments), warnings=tuple(warnings), owner=owner.astype(np.int16), scale=scale,
-        colored_png=png, seconds=time.time() - t0,
-        extra={"angles_deg": [float(np.degrees(a)) for a in angles], "bands": len(bands),
+    inferred, verified = confirmed_passages(rooms, openings, walls, stairs, scale, apartments,
+                                            suppressed_passages, panel_passages)
+    thresholds = inferred | verified
+    apartments = measure_rooms(apartments, labels, np.where(protected, -1, owner), words, scale, angles,
+                               walls & ~openings, fixtures, options.locale, thresholds,
+                               plan.rgb if options.ocr else None)
+    overlay_mask = protected | hatch_ink | thresholds
+    return PlanParts(
+        tuple(apartments), owner.astype(np.int16), walls & ~openings, overlay_mask, tuple(warnings),
+        {"angles_deg": [float(np.degrees(a)) for a in angles], "bands": len(bands),
                "stair_runs": stair_count,
                "ocr": {"words": len(words), "living": sum(map(is_living, words)),
                        "kitchen": sum(map(is_kitchen, words)), "outdoor": sum(map(is_outdoor, words))}},
     )
-
-
-def _partition_barriers(walls: np.ndarray, structural: np.ndarray, partitions: np.ndarray,
-                        scale: Scale) -> np.ndarray:
-    # Follow a thin partition face past unlabeled counter cells, stopping at structural ink.
-    thick = core_walls(walls, structural, scale)
-    return (structural != 0) | ((thick != 0) & (partitions == 0))
-
-
-def _wall_bands(segments: np.ndarray, ink: np.ndarray, scale: Scale, angles: tuple[float, ...],
-                zone: np.ndarray, fixtures: tuple[Fixture, ...]) -> tuple[WallBand, ...]:
-    rings_dropped = drop_fixture_rings(find_wall_bands(segments, ink, scale, angles), ink.shape, scale)
-    detected = drop_bathtub_rims(rings_dropped, fixtures, scale)
-    return detected + recover_sanitary_partitions(ink, zone, fixtures, detected, scale)
-
-
-def _paint_owner(owner: np.ndarray, rooms: RoomMap, physical_walls: np.ndarray,
-                 band_mask: np.ndarray, ink: np.ndarray, plan: PlanImage,
-                 angles: tuple[float, ...], stairs: np.ndarray,
-                 side_spill: np.ndarray, fixtures: tuple[Fixture, ...]) -> tuple[np.ndarray, np.ndarray]:
-    scale = plan.scale
-    owner = fill_cut_corners(owner, physical_walls, rooms.exterior, stairs, scale)
-    # Wall cavities are cleared and stay closed to pocket recovery.
-    cavities = wall_cavities(owner, ink, rooms.exterior, fixtures, scale, angles)
-    facade = facade_cells(ink, rooms.exterior, physical_walls, scale)
-    owner[cavities | facade] = -1
-    owner = fill_fixture_lines(fill_pockets(owner, rooms, physical_walls | cavities | facade, scale, ink=ink),
-                               physical_walls, band_mask, scale)
-    owner = clean_fill_edges(owner, plan.gray, band_mask, scale, exterior=rooms.exterior)
-    owner = fill_stair_side_strips(owner, side_spill, plan.gray, rooms.exterior)
-    forbidden = (stairs != 0) | rooms.exterior
-    owner, hatch_ink = fill_drain_boards(owner, plan.gray, ink, band_mask != 0, forbidden, scale, angles)
-    owner = exclude_window_niches(owner, ink, plan.gray, rooms.exterior, scale, angles)
-    owner = exclude_glazed_frames(owner, ink, plan.gray, scale, angles)
-    owner[facade] = -1
-    return owner, hatch_ink
-
-
-def _enhance_walls(plan: PlanImage, ink: np.ndarray, walls: np.ndarray, openings: np.ndarray,
-                   rooms: RoomMap, angles: tuple[float, ...], stairs: np.ndarray, words: list[Word],
-                   floor_captions: bool, fixtures: tuple[Fixture, ...], zone: np.ndarray
-                   ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-    colored = color_linework(plan.rgb, plan.scale, angles)
-    if colored is None:
-        mixed = mixed_outdoor_rooms(rooms, words)
-        if mixed.any():
-            colored = faint_linework(plan.gray, plan.scale, angles) & mixed
-    if colored is not None:
-        # Keep the faint-line pass inside existing room contours so dimensions
-        # and drawing annotations cannot introduce new exterior enclosures.
-        walls, added_openings = extend_openings(walls, colored & (rooms.labels > 0), plan.scale, angles)
-        openings = openings | added_openings
-    swing = swing_openings(ink, walls & ~openings, plan.scale, angles,
-                           require_leaf=not floor_captions, fixture_core=fixture_cores(fixtures, ink.shape, plan.scale))
-    swing &= (stairs == 0) & (zone == 0)
-    return walls | swing, openings | swing, swing

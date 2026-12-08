@@ -20,10 +20,12 @@ def main(argv=None) -> int:
     ap.add_argument("--scale", default="100", dest="paper_scale")
     ap.add_argument("--lang", default="en", dest="locale")
     ap.add_argument("--no-ocr", action="store_true")
+    ap.add_argument("--no-repeats", action="store_true")
     args = ap.parse_args(argv)
     path = Path(args.input)
     try:
-        options = build_options({**vars(args), "ocr": "off" if args.no_ocr else "on"})
+        options = build_options({**vars(args), "ocr": "off" if args.no_ocr else "on",
+                                 "repeats": "off" if args.no_repeats else "on"})
         result = analyze_bytes(path.read_bytes(), path.name.lower(), options)
     except (OSError, ValueError) as exc:
         sys.stderr.write(f"error: {exc}\n")

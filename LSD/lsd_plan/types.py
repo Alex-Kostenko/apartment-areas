@@ -62,6 +62,10 @@ class RoomArea:
     area_m2: float
     labels: tuple[str, ...] = ()
     printed_area_m2: float | None = None
+    type: str = "other"
+    source: str = "measured"          # "measured" | "printed" | "layout" (T27 repeat consensus)
+    measured_m2: float | None = None
+    weight: float = 1.0
 
 
 @dataclass(frozen=True)
@@ -74,6 +78,8 @@ class Apartment:
     notes: tuple = ()
     room_areas: tuple[RoomArea, ...] = ()
     unassigned_area_m2: float = 0.0
+    layout_group: str | None = None       # T27 repeat-group id when the total is a consensus
+    layout_members: tuple[str, ...] = ()  # apartment ids of that group, sorted
 
 
 @dataclass(frozen=True)

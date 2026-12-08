@@ -152,3 +152,14 @@
   `fill_pockets` більше не заливає кишені, що торкаються зовнішнього простору, і бачить порожнини як стіни.
   IoU example2 0.9168 → 0.9180, matched 14; example1 без змін. Залишок: нижня вертикальна порожнина еркера A13 (як і раніше).
 
+
+## Площа квартири як сума площ кімнат (T26)
+
+- [x] **T26. Площа квартири = зважена сума площ її кімнат.** Кімната — справжнє архітектурне приміщення (Zimmer, Küche, Bad, WC, Flur, Abstellraum, …) за світлими розмірами (WoFlV § 3); API повертає для кожної квартири список кімнат із площею, типом і джерелом значення (`measured` | `printed`), а `area_m2` дорівнює Σ(площа × вага). Вага 1.0 для внутрішніх кімнат, `OUTDOOR_AREA_WEIGHT` (0.25) для балкона/лоджії/тераси лише цієї квартири. Спільні сходові площадки не рахуються. Фарбування (`owner`) не змінюється. Повний опис: `prompts/T26-room-sum-area.md`.
+  Статус: виконано. Реалізовано маски кімнат (`room_*.py`), усі тести T26 проходять; `area_m2` = Σ(площа × вага) з обраним джерелом значення (`measured` | `printed`). Неоднозначність зовнішніх приміщень (балкон/тераса) описана в `QUESTIONS.md`.
+  Перевірка: example2 — IoU 0.919397960737 (без змін), 15/15 збігів, A1=7, A11=6, A12=6, A13=7 кімнат; усі ваги сумуються точно; мін. кімната 1.107 м², макс. unassigned 0.067 м².
+  example1 — середня похибка 2.364 % (було 2.572 %), без незіставлених груп.
+
+## Repeat layout consensus (T27)
+
+- [x] **T27. Repeat layouts via consensus.** Same-scale silhouettes plus internal walls; consensus preserves B.F. and is the display/room-estimate provenance. Exact groups on example1 and example2. Cropped DG integration test (`tests/test_regressions_repeat_crop.py`) now runs production mode (`ocr=True`, skipped if tesseract is missing): without captions grouping and masks differ and A2/A4 lack matching wall evidence, which is legitimate abstention.

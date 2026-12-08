@@ -51,7 +51,9 @@ def test_a2_separates_diagonal_bedrooms(ocr_result):
     apartment = next(apt for apt in ocr_result.apartments if apt.id == "A2")
     areas = sorted(room.area_m2 for room in apartment.room_areas)
     assert areas[-3:] == pytest.approx([18, 18.7, 27.9], abs=1.0)
-    assert sum(areas) + apartment.unassigned_area_m2 == pytest.approx(apartment.area_m2)
+    weighted = sum(room.area_m2 * room.weight for room in apartment.room_areas)
+    assert weighted == pytest.approx(apartment.area_m2)
+    assert apartment.unassigned_area_m2 <= 0.1  # stray pixels are reported, never room area
 
 
 def test_a2_balcony_is_excluded_from_indoor_area(service_run):

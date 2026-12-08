@@ -205,6 +205,8 @@ def _area_line(words, start):
             continue
         if other.x0 - previous.x1 > C.OCR_AREA_TOKEN_GAP_HEIGHT_RATIO * (first.y1 - first.y0):
             break
+        if _WINDOW_PREFIX.match(other.text.strip()):
+            break  # F.F. is a window area; its value must never be read as this caption's
         if other.x0 < previous.x1:
             continue
         line.append(other.text)
