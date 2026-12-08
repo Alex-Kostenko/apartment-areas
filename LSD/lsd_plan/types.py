@@ -57,6 +57,14 @@ class Word:
 
 
 @dataclass(frozen=True)
+class RoomArea:
+    id: int
+    area_m2: float
+    labels: tuple[str, ...] = ()
+    printed_area_m2: float | None = None
+
+
+@dataclass(frozen=True)
 class Apartment:
     id: str
     room_ids: tuple
@@ -64,6 +72,8 @@ class Apartment:
     confidence: str                   # high | medium | low
     color: tuple
     notes: tuple = ()
+    room_areas: tuple[RoomArea, ...] = ()
+    unassigned_area_m2: float = 0.0
 
 
 @dataclass(frozen=True)

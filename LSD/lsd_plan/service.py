@@ -84,6 +84,7 @@ async def analyze_endpoint(
 
 def _analyze_response(data: bytes, name: str, form: dict) -> dict:
     from .pipeline import analyze_bytes
+    from .room_areas import room_payload
 
     options = build_options(form, pdf=Path(name).suffix == ".pdf")
     result = analyze_bytes(data, name, options)
@@ -93,8 +94,8 @@ def _analyze_response(data: bytes, name: str, form: dict) -> dict:
         "scale": {"px_per_m": round(result.scale.px_per_m, 2), "source": result.scale.source},
         "warnings": list(result.warnings),
         "apartments": [
-            {"id": a.id, "area_m2": round(a.area_m2, 1), "confidence": a.confidence, "rooms": len(a.room_ids),
-             "color": list(a.color), "notes": list(a.notes)}
+            {"id": a.id, "area_m2": round(a.area_m2, 1), "confidence": a.confidence, "rooms": len(a.room_areas),
+             "color": list(a.color), "notes": list(a.notes), **room_payload(a)}
             for a in result.apartments
         ],
         "colored_png": base64.b64encode(result.colored_png).decode("ascii"),

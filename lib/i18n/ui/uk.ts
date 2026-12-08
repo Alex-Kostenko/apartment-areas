@@ -60,6 +60,7 @@ export const uk = {
   confidenceLow: "низька",
   roomsCount: "{n} приміщ.",
   notesCount: "{n} прим.",
+  unassignedArea: "Площа поза визначеними кімнатами",
   unlabeled: "без підпису",
   areaSqm: "{n} м²",
   printedArea: "на плані: {n} м²",

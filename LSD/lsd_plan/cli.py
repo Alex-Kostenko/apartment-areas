@@ -8,6 +8,7 @@ from pathlib import Path
 
 from .options import build_options
 from .pipeline import analyze_bytes
+from .room_areas import room_payload
 
 
 def main(argv=None) -> int:
@@ -31,7 +32,7 @@ def main(argv=None) -> int:
     out.mkdir(parents=True, exist_ok=True)
     stem = path.stem
     (out / f"{stem}_colored.png").write_bytes(result.colored_png)
-    rows = [{"id": a.id, "area_m2": round(a.area_m2, 1), "confidence": a.confidence, "notes": list(a.notes)}
+    rows = [{"id": a.id, "area_m2": round(a.area_m2, 1), "confidence": a.confidence, "notes": list(a.notes), **room_payload(a)}
             for a in result.apartments]
     (out / f"{stem}_areas.json").write_text(json.dumps({"apartments": rows, "warnings": list(result.warnings)}, indent=2,
                                                        ensure_ascii=False))

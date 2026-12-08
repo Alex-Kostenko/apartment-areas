@@ -26,6 +26,7 @@ from .orientation import dominant_angles
 from .pairs import bands_mask, find_wall_bands
 from .plan_io import load_plan
 from .render import render_overlay
+from .room_areas import measure_rooms
 from .rooms import find_rooms, restore_swing_split_rooms
 from .sanitary_partitions import recover_sanitary_partitions
 from .segments import detect_segments
@@ -91,7 +92,7 @@ def analyze_path(path: str, options: AnalyzeOptions) -> AnalysisResult:
         rooms, restored = restore_swing_split_rooms(rooms, relabeled, swing, walls & ~openings, scale)
     else:
         rooms = find_rooms(walls, scale, band_mask, angles=angles, ink=ink)
-    rooms = finalize(exclude_terraces(rooms, walls, ink, scale), walls, band_mask, scale)
+    rooms = finalize(exclude_terraces(rooms, walls, ink, scale, angles), walls, band_mask, scale)
     blocked = _partition_barriers(walls & ~openings, structural, white_mask, scale)
     apartments, owner, notes = group_apartments(
         rooms, words, scale, options.locale, openings=openings, wall_mask=walls, stair_mask=stairs,
@@ -101,7 +102,9 @@ def analyze_path(path: str, options: AnalyzeOptions) -> AnalysisResult:
     warnings.extend(notes if apartments else [*notes, msg(options.locale, "warn_no_apartments")])
     owner, hatch_ink = _paint_owner(owner, rooms, walls & ~openings, band_mask, ink, plan, angles,
                                     stairs, side_spill, fixtures)
-    png = render_overlay(plan.rgb, owner, apartments, (white_mask != 0) | hatch_ink)
+    protected = white_mask != 0
+    apartments = measure_rooms(apartments, rooms.labels, np.where(protected, -1, owner), words, scale, angles, walls & ~openings)
+    png = render_overlay(plan.rgb, owner, apartments, protected | hatch_ink)
     return AnalysisResult(
         apartments=tuple(apartments), warnings=tuple(warnings), owner=owner.astype(np.int16), scale=scale,
         colored_png=png, seconds=time.time() - t0,

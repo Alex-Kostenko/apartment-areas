@@ -79,3 +79,23 @@ test("pythonForm carries the analysis options in the LSD service field names", (
   assert.ok(fd.get("file") instanceof Blob);
   assert.equal(pythonForm(file, "a.png", null, { locale: "en", paperScale: 50, dpi: 300, maxOpeningM: 1, ocr: true }).get("region"), "");
 });
+
+test("Python response exposes separate measured and printed room areas", () => {
+  const raw = {
+    ...sample,
+    apartments: [{
+      ...sample.apartments[0],
+      rooms: 2,
+      unassigned_area_m2: 0.2,
+      room_areas: [
+        { id: 8, area_m2: 12.125, labels: ["Zimmer"], printed_area_m2: 12 },
+        { id: 9, area_m2: 6.2, labels: [], printed_area_m2: null },
+      ],
+    }],
+  };
+  const [apt] = toPlanResult(raw, 0, "", "").apartments;
+  assert.equal(apt.unassignedAreaM2, 0.2);
+  assert.deepEqual(apt.rooms.map((room) => [room.id, room.areaM2, room.printedAreaM2]), [
+    [8, 12.125, 12], [9, 6.2, undefined],
+  ]);
+});

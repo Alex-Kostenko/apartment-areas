@@ -60,6 +60,7 @@ export const he: UiText = {
   confidenceLow: "נמוכה",
   roomsCount: "{n} חדרים",
   notesCount: "{n} הערות",
+  unassignedArea: "שטח מחוץ לחדרים שזוהו",
   unlabeled: "ללא תווית",
   areaSqm: "{n} מ״ר",
   printedArea: "בתוכנית: {n} מ״ר",

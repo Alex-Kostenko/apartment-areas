@@ -30,6 +30,7 @@ export interface ApartmentResult {
   rooms: RoomInfo[];
   /** Кількість приміщень, коли бекенд не віддає їх список (Python LSD). */
   roomCount?: number;
+  unassignedAreaM2?: number;
   /** Позиція підпису на зображенні (px у системі координат результату). */
   labelX: number;
   labelY: number;

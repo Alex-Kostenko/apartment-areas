@@ -49,7 +49,19 @@ function apartment(raw: unknown, prefix: string): ApartmentResult | null {
     id: prefix + raw.id,
     color: color(raw.color),
     areaM2: finite(raw.area_m2),
-    rooms: [],
+    rooms: Array.isArray(raw.room_areas) ? raw.room_areas.flatMap((room): ApartmentResult["rooms"] => {
+      if (!isRecord(room) || !Number.isInteger(room.id) || typeof room.area_m2 !== "number" ||
+          !Number.isFinite(room.area_m2) || room.area_m2 < 0) return [];
+      return [{
+        id: Number(room.id),
+        areaM2: room.area_m2,
+        labels: strings(room.labels),
+        printedAreaM2: typeof room.printed_area_m2 === "number" && Number.isFinite(room.printed_area_m2)
+          ? room.printed_area_m2 : undefined,
+        kind: "apartment",
+      }];
+    }) : [],
+    unassignedAreaM2: Math.max(0, finite(raw.unassigned_area_m2)),
     roomCount: Math.max(0, Math.round(finite(raw.rooms))),
     labelX: 0,
     labelY: 0,

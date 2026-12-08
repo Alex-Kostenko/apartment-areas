@@ -61,6 +61,7 @@ export const en: UiText = {
   confidenceLow: "low",
   roomsCount: "{n} rooms",
   notesCount: "{n} notes",
+  unassignedArea: "Area outside identified rooms",
   unlabeled: "unlabelled",
   areaSqm: "{n} m²",
   printedArea: "on plan: {n} m²",
