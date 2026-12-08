@@ -9,6 +9,7 @@ import numpy as np
 
 from . import config as C
 from .chains import drop_fixture_rings
+from .cut_corners import fill_cut_corners
 from .apartments import group_apartments, mixed_outdoor_rooms
 from .bathtub_rims import drop_bathtub_rims
 from .drain_boards import fill_drain_boards
@@ -31,6 +32,7 @@ from .stair_sides import fill_stair_side_strips
 from .stairs import stair_masks
 from .terraces import exclude_terraces
 from .types import AnalysisResult, PlanImage, RoomMap, Scale, WallBand, Word
+from .wall_cavities import wall_cavities
 from .walls import color_linework, extend_openings, faint_linework, swing_openings, wall_masks
 from .windows import exclude_window_niches
 
@@ -97,7 +99,7 @@ def analyze_path(path: str, options: AnalyzeOptions) -> AnalysisResult:
     )
     warnings.extend(notes if apartments else [*notes, msg(options.locale, "warn_no_apartments")])
     owner, hatch_ink = _paint_owner(owner, rooms, walls & ~openings, band_mask, ink, plan, angles,
-                                    stairs, side_spill)
+                                    stairs, side_spill, fixtures)
     png = render_overlay(plan.rgb, owner, apartments, (white_mask != 0) | hatch_ink)
     return AnalysisResult(
         apartments=tuple(apartments), warnings=tuple(warnings), owner=owner.astype(np.int16), scale=scale,
@@ -124,9 +126,13 @@ def _wall_bands(segments: np.ndarray, ink: np.ndarray, scale: Scale, angles: tup
 def _paint_owner(owner: np.ndarray, rooms: RoomMap, physical_walls: np.ndarray,
                  band_mask: np.ndarray, ink: np.ndarray, plan: PlanImage,
                  angles: tuple[float, ...], stairs: np.ndarray,
-                 side_spill: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+                 side_spill: np.ndarray, fixtures: tuple[Fixture, ...]) -> tuple[np.ndarray, np.ndarray]:
     scale = plan.scale
-    owner = fill_fixture_lines(fill_pockets(owner, rooms, physical_walls, scale, ink=ink),
+    owner = fill_cut_corners(owner, physical_walls, rooms.exterior, stairs, scale)
+    # Wall cavities are cleared and stay closed to pocket recovery.
+    cavities = wall_cavities(owner, ink, rooms.exterior, fixtures, scale, angles)
+    owner = np.where(cavities, -1, owner).astype(owner.dtype)
+    owner = fill_fixture_lines(fill_pockets(owner, rooms, physical_walls | cavities, scale, ink=ink),
                                physical_walls, band_mask, scale)
     owner = clean_fill_edges(owner, plan.gray, band_mask, scale, exterior=rooms.exterior)
     owner = fill_stair_side_strips(owner, side_spill, plan.gray, rooms.exterior)

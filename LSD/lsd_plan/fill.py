@@ -118,6 +118,7 @@ def fill_pockets(owner: np.ndarray, rooms: RoomMap, walls: np.ndarray, scale: Sc
     free = ((rooms.labels == 0) | (owner < 0)) & (walls == 0) & (~rooms.exterior)
     thick = cv2.morphologyEx((walls != 0).astype(np.uint8), cv2.MORPH_OPEN, _kernel(scale.px(C.STRUCTURAL_THICK_M)))
     components, stats, pending, rejected = _pocket_components(free, scale)
+    pending = _indoor(pending, components, rooms.exterior)
     out = _assign_pockets(owner, components, stats, pending, thick, scale)
     if ink is None or not rejected:
         return out
@@ -128,6 +129,12 @@ def fill_pockets(owner: np.ndarray, rooms: RoomMap, walls: np.ndarray, scale: Sc
     split[rejected] = True
     cells, boxes, candidates, _ = _pocket_components(split[components] & (ink == 0), scale)
     return _assign_pockets(out, cells, boxes, candidates, thick, scale)
+
+
+def _indoor(pending: list[int], components: np.ndarray, exterior: np.ndarray) -> list[int]:
+    """Drop pockets open to the outside with no wall in between (a seal cut them off the exterior)."""
+    outdoor = set(np.unique(components[cv2.dilate(exterior.astype(np.uint8), _kernel(3)) != 0]).tolist())
+    return [index for index in pending if index not in outdoor]
 
 
 def _pocket_components(free: np.ndarray, scale: Scale) -> tuple[np.ndarray, np.ndarray, list[int], list[int]]:

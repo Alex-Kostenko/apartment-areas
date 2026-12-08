@@ -18,7 +18,7 @@ CUT_CORNERS = {
     "A2 room apex at the A2/A3 joint": ("A2", (1775, 1400)),
     "A10 Zimmer 1 corner beside the bay": ("A10", (5362, 2110)),
     "A10 bay corner": ("A10", (5638, 2214)),
-    "A10 Zimmer 2 corner": ("A10", (5115, 2101)),
+    "A10 Zimmer 2 corner": ("A10", (5116, 2102)),
 }
 # name: (segment start, segment end), the start on the floor
 WALL_CROSSINGS = {

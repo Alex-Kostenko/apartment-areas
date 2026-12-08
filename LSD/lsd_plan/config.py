@@ -227,3 +227,4 @@ GLAZING_REACH_M = 0.45             # frame lines beyond the strip on one side
 GLAZING_MIN_LINES = 4              # frame lines on both sides, outlines included
 
 from .fixture_config import *  # noqa: F403
+from .edge_config import *  # noqa: F403,E402
