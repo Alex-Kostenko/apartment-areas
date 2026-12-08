@@ -6,6 +6,8 @@
 
 ## Запуск
 
+Установка з нуля (Node, Python, Tesseract, моделі OCR, обидва аналізатори): [docs/SETUP.md](docs/SETUP.md).
+
 ```bash
 npm install
 npm run dev            # http://localhost:3000
