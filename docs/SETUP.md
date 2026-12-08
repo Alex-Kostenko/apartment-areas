@@ -1,22 +1,20 @@
-# Запуск на чистому комп'ютері
+# Setup on a clean machine
 
-Інструкція, як з нуля підняти сайт (Next.js) і Python-аналізатор (LSD) на новій машині.
-Перевірено на macOS. На Linux кроки ті самі. На Windows використовуйте WSL (Ubuntu): npm-скрипти
-викликають `../.venv/bin/python`, а такого шляху в нативному Windows немає.
+How to set up the site (Next.js) and the Python LSD analyzer on a new computer, from scratch.
 
-Сайт працює й без Python: вбудований TypeScript-аналізатор потребує лише Node. Python-бекенд потрібен,
-якщо в кроці «Параметри» обирати **Аналізатор → Python (LSD)**.
+Tested on macOS; the steps are the same on Linux. On Windows use WSL (Ubuntu): the npm scripts call
+`../.venv/bin/python`, a path that does not exist on native Windows.
 
-## 1. Що встановити
+## 1. Prerequisites
 
-| Програма | Версія | Для чого |
+| Tool | Version | Used for |
 |---|---|---|
-| Git | будь-яка | отримати код |
-| Node.js | 20.9 або новіша (перевірено на 24) | сайт, TypeScript-аналізатор |
-| Python | 3.9 або новіший | LSD-бекенд |
-| Tesseract OCR | 4 або новіший (перевірено на 5.5) | розпізнавання підписів у LSD-бекенді |
+| Git | any | getting the code |
+| Node.js | 20.9 or newer (tested on 24) | the site |
+| Python | 3.9 or newer | the LSD analyzer |
+| Tesseract OCR | 4 or newer (tested on 5.5) | reading labels on the plan |
 
-macOS (через [Homebrew](https://brew.sh)):
+macOS (with [Homebrew](https://brew.sh)):
 
 ```bash
 brew install git node python tesseract
@@ -27,42 +25,39 @@ Ubuntu / Debian / WSL:
 ```bash
 sudo apt update
 sudo apt install -y git python3 python3-venv python3-pip tesseract-ocr
-# Node 20+ (у стандартних репозиторіях часто старіший):
+# Node 20+ (distribution packages are often older):
 curl -fsSL https://deb.nodesource.com/setup_22.x | sudo -E bash -
 sudo apt install -y nodejs
 ```
 
-Перевірка:
+Check:
 
 ```bash
-node --version        # v20.9+ 
+node --version        # v20.9+
 python3 --version     # 3.9+
-tesseract --version   # 4.x або 5.x
+tesseract --version   # 4.x or 5.x
 ```
 
-## 2. Код
+## 2. Get the code
 
 ```bash
 git clone https://github.com/Alex-Kostenko/apartment-areas.git
 cd apartment-areas
-git checkout lsd      # гілка з Python-аналізатором
 ```
 
-Усі команди далі виконуються з кореня репозиторію (`apartment-areas/`), якщо не сказано інше.
+All commands below run from the repository root (`apartment-areas/`) unless stated otherwise.
 
-## 3. Сайт (Node)
+## 3. Site dependencies
 
 ```bash
 npm install
 ```
 
-Встановлюються Next.js, `mupdf` (рендер PDF), `sharp` (зображення), `tesseract.js` і німецька модель OCR
-`@tesseract.js-data/deu`. Системний Tesseract для сайту не потрібен.
+This also installs the German OCR model package `@tesseract.js-data/deu`, which step 4 reuses.
 
-## 4. Python-бекенд (LSD)
+## 4. Python analyzer (LSD)
 
-Віртуальне середовище має лежати саме в корені репозиторію в теці `.venv`: на цей шлях посилаються
-npm-скрипти.
+The virtual environment must be `.venv` in the repository root: the npm scripts point to that path.
 
 ```bash
 python3 -m venv .venv
@@ -70,99 +65,95 @@ python3 -m venv .venv
 .venv/bin/pip install -r LSD/requirements.txt
 ```
 
-Моделі OCR (німецька, англійська, osd) у `LSD/tessdata`. Це робиться один раз, після `npm install`:
+Install the OCR models (German, English, osd) into `LSD/tessdata`. Run once, after `npm install`:
 
 ```bash
 npm run lsd:setup
 ```
 
-Німецька модель береться з `node_modules` (тому спершу крок 3), англійська й osd копіюються із
-системного Tesseract. Якщо чогось бракує, скрипт завантажує модель з GitHub (`tessdata_fast`).
-Повторний запуск з `--force` перекачує моделі:
+German comes from `node_modules` (hence step 3 first); English and osd are copied from the system
+Tesseract. Anything missing is downloaded from GitHub (`tessdata_fast`). To re-download all models:
 `cd LSD && ../.venv/bin/python scripts/setup_tessdata.py --force`.
 
-## 5. Запуск
+## 5. Run
 
-Потрібні два термінали.
+Use two terminals.
 
-Термінал 1, Python-бекенд (FastAPI на `127.0.0.1:8765`):
+Terminal 1, the LSD service (FastAPI on `127.0.0.1:8765`):
 
 ```bash
 npm run lsd
 ```
 
-Термінал 2, сайт:
+Terminal 2, the site:
 
 ```bash
 npm run dev
 ```
 
-Відкрийте http://localhost:3000. Завантажте план, наприклад `samples/example2_input.pdf`. У
-«Параметрах» оберіть аналізатор і натисніть аналіз.
+Open http://localhost:3000, upload a plan (for example `samples/example2_input.pdf`), select
+**Python (LSD)** as the analyzer in the parameters step and run the analysis.
 
-Перевірка, що бекенд живий:
+Check that the service is up:
 
 ```bash
 curl http://127.0.0.1:8765/health
 ```
 
-Продакшн-збірка сайту замість `npm run dev`:
+Production build of the site instead of `npm run dev`:
 
 ```bash
 npm run build && npm start
 ```
 
-Після змін у коді `LSD/` бекенд треба перезапустити (Ctrl+C і знову `npm run lsd`): він не
-перезавантажується сам.
+The LSD service does not reload on its own: after changing code in `LSD/`, stop it (Ctrl+C) and run
+`npm run lsd` again.
 
-## 6. Налаштування (необов'язково)
+## 6. Configuration (optional)
 
-| Змінна | Де | Типово | Що робить |
+| Variable | Read by | Default | Purpose |
 |---|---|---|---|
-| `LSD_API_URL` | сайт | `http://127.0.0.1:8765` | адреса Python-бекенду |
-| `LSD_TESSDATA_DIR` | LSD | `LSD/tessdata` | тека з моделями OCR |
-| `TESSERACT_CMD` | LSD | `tesseract` з `PATH` | шлях до програми Tesseract |
-| `TESSDATA_DIR` | сайт | `node_modules/@tesseract.js-data/deu/...` | тека з німецькою моделлю для tesseract.js |
+| `LSD_API_URL` | site | `http://127.0.0.1:8765` | address of the LSD service |
+| `LSD_TESSDATA_DIR` | LSD | `LSD/tessdata` | folder with OCR models |
+| `TESSERACT_CMD` | LSD | `tesseract` on `PATH` | path to the Tesseract binary |
 
-Приклад: `LSD_API_URL=http://10.0.0.5:8765 npm run dev`.
+Example: `LSD_API_URL=http://10.0.0.5:8765 npm run dev`.
 
-## 7. Командний рядок і тести
+## 7. Command line, API and tests
 
-Без сайту:
+Without the site (from `LSD/`):
 
 ```bash
-# TypeScript-аналізатор
-npm run analyze -- samples/example2_input.pdf --out results
-
-# Python-аналізатор
 cd LSD
-../.venv/bin/python -m lsd_plan.cli ../samples/example2_input.pdf --out out --lang uk
+../.venv/bin/python -m lsd_plan.cli ../samples/example2_input.pdf --out out --lang en
 ```
 
-Тести:
+Options: `--region x,y,w,h` (fractions of the page, 0..1), `--scale 100` (scale denominator),
+`--dpi`, `--lang uk|en|he`, `--no-ocr`.
+
+HTTP API of the running service:
 
 ```bash
-npm test                                         # TypeScript
-cd LSD && ../.venv/bin/python -m pytest -q       # Python, ~2–3 хв (проганяє реальні плани)
+curl -F file=@samples/example2_input.pdf -F locale=en http://127.0.0.1:8765/analyze
 ```
 
-Перевірка якості на прикладах (з теки `LSD/`):
+Tests and quality checks (from `LSD/`):
 
 ```bash
-../.venv/bin/python scripts/eval_example2.py     # IoU з еталоном, площі квартир
-../.venv/bin/python scripts/eval_example1.py     # похибка площ
+../.venv/bin/python -m pytest -q                 # ~2-3 min, runs the real sample plans
+../.venv/bin/python scripts/eval_example2.py     # IoU against the reference, apartment areas
+../.venv/bin/python scripts/eval_example1.py     # area errors
 ```
 
-## 8. Типові проблеми
+## 8. Troubleshooting
 
-- **На сайті «Python-бекенд недоступний».** Не запущено `npm run lsd` або змінено порт. Перевірте
-  `curl http://127.0.0.1:8765/health` і `LSD_API_URL`.
-- **`../.venv/bin/python: No such file or directory`.** `.venv` створено не в корені репозиторію
-  або під іншим ім'ям. Повторіть крок 4 з кореня.
-- **OCR нічого не знаходить або не бачить німецьких слів.** Не виконано `npm run lsd:setup`, або
-  перед ним не було `npm install`. Перевірте, що в `LSD/tessdata` є `deu.traineddata`, `eng.traineddata`,
-  `osd.traineddata`.
-- **`tesseract: command not found`.** Встановіть Tesseract (крок 1) або вкажіть шлях у `TESSERACT_CMD`.
-  Без нього LSD працює, але без OCR: ID квартир і підписи кімнат не читаються.
-- **Великий план аналізується довго.** Нормально: OCR читає аркуш плитками в повній роздільності.
-  Example2 займає ~40–70 с. Сайт чекає відповідь бекенду до 280 с.
+- **The site says the Python backend is unavailable.** `npm run lsd` is not running, or the address
+  differs. Check `curl http://127.0.0.1:8765/health` and `LSD_API_URL`.
+- **`../.venv/bin/python: No such file or directory`.** `.venv` was created somewhere else or under
+  another name. Repeat step 4 from the repository root.
+- **OCR finds nothing or misses German words.** `npm run lsd:setup` was not run, or ran before
+  `npm install`. `LSD/tessdata` must contain `deu.traineddata`, `eng.traineddata` and `osd.traineddata`.
+- **`tesseract: command not found`.** Install Tesseract (step 1) or set `TESSERACT_CMD`. Without it the
+  analysis still runs, but apartment IDs and room labels are not read.
+- **A large plan takes long.** Expected: OCR reads the sheet in full-resolution tiles. `example2` takes
+  about 40-70 s; the site waits up to 280 s for the service.

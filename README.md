@@ -6,7 +6,7 @@
 
 ## Запуск
 
-Установка з нуля (Node, Python, Tesseract, моделі OCR, обидва аналізатори): [docs/SETUP.md](docs/SETUP.md).
+Setup on a clean machine (Python LSD analyzer): [docs/SETUP.md](docs/SETUP.md).
 
 ```bash
 npm install
