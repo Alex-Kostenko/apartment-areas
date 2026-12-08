@@ -235,3 +235,14 @@ def test_apartment_id_text_outside_every_flat_is_ignored():
     inside = Word("A7", 16, 4, 18, 6, 90)
     assert _apartment_ids(groups, centers, [stray], labels, [0, 1]) == {0: "A1", 1: "A2"}
     assert _apartment_ids(groups, centers, [stray, inside], labels, [0, 1]) == {1: "A7", 0: "A1"}
+
+
+def test_low_confidence_apartment_id_is_ignored():
+    labels = np.zeros((20, 60), dtype=np.int32)
+    labels[:, 0:15] = 2
+    labels[:, 40:55] = 1
+    rooms = RoomMap(labels, labels == -1, 2)
+    noise = Word("A5", 45, 8, 49, 12, 2.6)  # scan speckles read as an ID
+    label = Word("A9", 5, 8, 9, 12, 91)
+    apartments, _, _ = group_apartments(rooms, [noise, label], Scale(10), "en")
+    assert [a.id for a in apartments] == ["A9", "A1"]

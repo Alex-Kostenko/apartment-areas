@@ -10,7 +10,7 @@ import numpy as np
 
 from .adjacency import adjacency, attach_line_split  # noqa: F401  (adjacency re-exported)
 from .grouping import group_interior, party_wall_pairs, refine_groups
-from .config import (MIN_ROOM_INRADIUS_M, MIN_ROOM_M2, LIVING_ANCHOR_MIN_M2, OCR_AREA_TOKEN_GAP_HEIGHT_RATIO, PRINTED_AREA_REL_TOL,
+from .config import (MIN_ROOM_INRADIUS_M, OCR_ID_MIN_CONFIDENCE, MIN_ROOM_M2, LIVING_ANCHOR_MIN_M2, OCR_AREA_TOKEN_GAP_HEIGHT_RATIO, PRINTED_AREA_REL_TOL,
                      TINY_ROOM_M2)
 from .messages import msg
 from .ocr import (APARTMENT_ID_RE, floor_areas, has_floor_prefix, is_common, is_kitchen,
@@ -149,7 +149,8 @@ def _apartments(groups, geometry, labels, words, words_by_room, kitchens, scale,
         for (rooms, _), size in zip(groups, sizes)
     ]
     order = sorted(range(len(groups)), key=centers.__getitem__)
-    tokens = [word for word in words if APARTMENT_ID_RE.fullmatch(word.text)]
+    tokens = [word for word in words
+              if APARTMENT_ID_RE.fullmatch(word.text) and word.conf >= OCR_ID_MIN_CONFIDENCE]
     ids = _apartment_ids(groups, centers, tokens, labels, order)
     owner_lookup = np.full(len(counts), -1, dtype=np.int16)
     apartments = []

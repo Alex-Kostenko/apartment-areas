@@ -40,6 +40,8 @@ OCR_TIMEOUT_SECONDS = 30
 # Tesseract languages by preference; "deu+eng" needs both models (German labels, Latin digits/units).
 OCR_LANGUAGES = ("deu", "eng")
 OCR_LABEL_SIMILARITY = 0.78
+# An apartment ID printed on the plan (A12) is taken only from confident OCR, not from scan speckles.
+OCR_ID_MIN_CONFIDENCE = 60.0
 OCR_AREA_TOKEN_GAP_HEIGHT_RATIO = 2.0
 PRINTED_AREA_REL_TOL = 0.10
 OVERLAY_ALPHA = 0.35
