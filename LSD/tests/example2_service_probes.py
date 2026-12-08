@@ -32,6 +32,9 @@ SERVICE_GAPS = {
     "A12 floor beside bathtub": ("A12", (6741, 1510)),
     "A13 floor below the WC": ("A13", (7010, 1460)),
     "A14 floor beside bathtub": ("A14", (7643, 1266)),
+    # T22: closet off A3's hall at the joint with the left wing (white up to 4ab50f2)
+    "A3 closet by the wing wall": ("A3", (1656, 1675)),
+    "A3 closet inner corner": ("A3", (1620, 1640)),
 }
 
 
