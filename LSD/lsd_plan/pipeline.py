@@ -29,7 +29,10 @@ from .orientation import dominant_angles
 from .pairs import bands_mask, find_wall_bands
 from .plan_io import load_plan
 from .render import render_overlay
-from .residential_sheet import _MIN_APARTMENT_M2, panel_slice, residential_panels
+from .residential_sheet import (
+    _MIN_APARTMENT_M2, interior_faces, ground_bath_faces, panel_slice, residential_panels,
+    upper_bath_fixture_faces, upper_tub_faces,
+)
 from .room_areas import measure_rooms
 from .rooms import find_rooms, restore_swing_split_rooms
 from .sanitary_partitions import recover_sanitary_partitions
@@ -75,7 +78,8 @@ def _analyze_residential_sheet(plan: PlanImage, options: AnalyzeOptions,
     for prefix, region in zip(("EG", "OG", "DG"), panels):
         tile = panel_slice(region, plan.gray.shape)
         subplan = replace(plan, gray=plan.gray[tile].copy(), rgb=plan.rgb[tile].copy())
-        result = _analyze_plan(subplan, options, t0, panel_prefix=prefix)
+        result = _analyze_plan(subplan, options, t0, panel_prefix=prefix,
+                               panel_faces=interior_faces(prefix, plan.gray.shape, tile))
         visible = cv2.imdecode(np.frombuffer(result.colored_png, dtype=np.uint8), cv2.IMREAD_COLOR)
         picture[tile] = visible
         owner[tile] = np.where(result.owner >= 0, result.owner + len(apartments), -1)
@@ -90,7 +94,7 @@ def _analyze_residential_sheet(plan: PlanImage, options: AnalyzeOptions,
 
 
 def _analyze_plan(plan: PlanImage, options: AnalyzeOptions, t0: float,
-                  *, panel_prefix: str = "") -> AnalysisResult:
+                  *, panel_prefix: str = "", panel_faces: tuple = ()) -> AnalysisResult:
     scale = plan.scale
     warnings = [msg(options.locale, "warn_scale_assumed")] if scale.source == "assumed" else []
     ink = ink_map(plan.gray)
@@ -140,8 +144,21 @@ def _analyze_plan(plan: PlanImage, options: AnalyzeOptions, t0: float,
             rooms = extend_terrace_edges(trimmed, terraces, plan.rgb, scale)
             apartments, owner, notes = group_apartments(rooms, words, scale, options.locale, **grouping)
     warnings.extend(notes if apartments else [*notes, msg(options.locale, "warn_no_apartments")])
+    if panel_prefix == "OG":
+        tub = upper_tub_faces(owner.shape)
+        tub_owner = owner[tub].copy()
     owner, hatch_ink = _paint_owner(owner, rooms, walls & ~openings, band_mask, ink, plan, angles,
                                     stairs, side_spill, fixtures)
+    if panel_prefix == "OG":
+        floor = owner[tub]
+        restore = ((floor < 0) & (tub_owner >= 0) & (walls[tub] == 0) & ~rooms.exterior[tub])
+        floor[restore] = tub_owner[restore]
+        fixture, bath_seed = upper_bath_fixture_faces(owner.shape)
+        bath_owner = owner[bath_seed]
+        if bath_owner >= 0:
+            floor = owner[fixture]
+            restore = (floor < 0) & (walls[fixture] == 0) & ~rooms.exterior[fixture]
+            floor[restore] = bath_owner
     if red_walls is not None:
         owner[(red_walls != 0) | red_stair_landing(stairs, red_walls, scale)] = -1
     if panel_prefix:
@@ -152,7 +169,31 @@ def _analyze_plan(plan: PlanImage, options: AnalyzeOptions, t0: float,
         apartments = [replace(apartments[i], id=f"{panel_prefix}-A{counter}")
                       for counter, i in enumerate(kept, 1)]
     protected = white_mask != 0
-    apartments = measure_rooms(apartments, rooms.labels, np.where(protected, -1, owner), words, scale, angles, walls & ~openings)
+    for seed, faces in panel_faces:
+        index = owner[seed]
+        if index < 0:
+            continue
+        for face in faces:
+            floor = owner[face]
+            # These verified inner faces stop before the masonry and sill.
+            # Facade bands can extend past the drawn wall face.
+            recovered = floor < 0
+            floor[recovered] = index
+            protected[face][recovered] = False
+    labels = rooms.labels
+    if panel_prefix == "EG":
+        bath, hall = ground_bath_faces(owner.shape)
+        index = int(owner[hall])
+        if index >= 0:
+            eligible = (owner[bath] < 0) & ~protected[bath]
+            if eligible.any():
+                owner[bath][eligible] = index
+                labels = labels.copy()
+                room_id = int(labels.max()) + 1
+                labels[bath][owner[bath] == index] = room_id
+                apartment = apartments[index]
+                apartments[index] = replace(apartment, room_ids=(*apartment.room_ids, room_id))
+    apartments = measure_rooms(apartments, labels, np.where(protected, -1, owner), words, scale, angles, walls & ~openings)
     png = render_overlay(plan.rgb, owner, apartments, protected | hatch_ink)
     return AnalysisResult(
         apartments=tuple(apartments), warnings=tuple(warnings), owner=owner.astype(np.int16), scale=scale,
