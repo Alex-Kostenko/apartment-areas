@@ -25,7 +25,8 @@ from .render import render_overlay
 from .rooms import find_rooms
 from .sanitary_partitions import recover_sanitary_partitions
 from .segments import detect_segments
-from .stairs import detect_stairs
+from .stair_sides import fill_stair_side_strips
+from .stairs import stair_masks
 from .terraces import exclude_terraces
 from .types import AnalysisResult, PlanImage, RoomMap, Scale, WallBand, Word
 from .walls import color_linework, extend_openings, faint_linework, swing_openings, wall_masks
@@ -63,7 +64,7 @@ def analyze_path(path: str, options: AnalyzeOptions) -> AnalysisResult:
     structural = bands_mask([band for band in bands if band.kind == "structural"], plan.gray.shape)
     band_mask = structural | white_mask
     walls, openings = wall_masks(ink, band_mask, scale, angles)
-    stairs, stair_count = detect_stairs(segments, scale, angles, shape=plan.gray.shape, walls=walls)
+    stairs, side_spill, stair_count = stair_masks(segments, scale, angles, shape=plan.gray.shape, walls=walls)
     if stair_count:
         walls |= stairs
         openings = openings & (stairs == 0)
@@ -86,7 +87,8 @@ def analyze_path(path: str, options: AnalyzeOptions) -> AnalysisResult:
         blocked=blocked,
     )
     warnings.extend(notes if apartments else [*notes, msg(options.locale, "warn_no_apartments")])
-    owner, hatch_ink = _paint_owner(owner, rooms, walls & ~openings, band_mask, ink, plan, angles, stairs)
+    owner, hatch_ink = _paint_owner(owner, rooms, walls & ~openings, band_mask, ink, plan, angles,
+                                    stairs, side_spill)
     png = render_overlay(plan.rgb, owner, apartments, (white_mask != 0) | hatch_ink)
     return AnalysisResult(
         apartments=tuple(apartments), warnings=tuple(warnings), owner=owner.astype(np.int16), scale=scale,
@@ -111,11 +113,13 @@ def _wall_bands(segments: np.ndarray, ink: np.ndarray, scale: Scale, angles: tup
 
 def _paint_owner(owner: np.ndarray, rooms: RoomMap, physical_walls: np.ndarray,
                  band_mask: np.ndarray, ink: np.ndarray, plan: PlanImage,
-                 angles: tuple[float, ...], stairs: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+                 angles: tuple[float, ...], stairs: np.ndarray,
+                 side_spill: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     scale = plan.scale
     owner = fill_fixture_lines(fill_pockets(owner, rooms, physical_walls, scale, ink=ink),
                                physical_walls, band_mask, scale)
     owner = clean_fill_edges(owner, plan.gray, band_mask, scale, exterior=rooms.exterior)
+    owner = fill_stair_side_strips(owner, side_spill, plan.gray, rooms.exterior)
     forbidden = (stairs != 0) | rooms.exterior
     owner, hatch_ink = fill_drain_boards(owner, plan.gray, ink, band_mask != 0, forbidden, scale, angles)
     return exclude_window_niches(owner, ink, plan.gray, rooms.exterior, scale, angles), hatch_ink

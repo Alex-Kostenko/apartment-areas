@@ -16,7 +16,9 @@ from lsd_plan.pipeline import analyze_path
 from lsd_plan.plan_io import load_plan
 
 from tests.example2_drain_probes import HATCHED_CELLS, assert_drain_render
-from tests.example2_service_probes import BATHROOM_FLOORS, SERVICE_FLOORS, SERVICE_GAPS
+from tests.example2_service_probes import (
+    BATHROOM_FLOORS, SERVICE_FLOORS, SERVICE_GAPS, STAIRWALL_STRIPS, STAIRWELL_CLEAR, WINDOW_NICHES,
+)
 
 SAMPLE = Path(__file__).resolve().parents[2] / "samples" / "example2_input.pdf"
 pytestmark = pytest.mark.skipif(not SAMPLE.exists(), reason="sample PDF missing")
@@ -148,31 +150,6 @@ def test_a4_room_corner_under_window_filled(run, xy):
     assert (res.owner[y - 2:y + 3, x - 2:x + 3] >= 0).all(), f"A4 corner at {xy} not filled"
 
 
-# Clear 5×5 patches between glazing and the wall face, covering sections 6–12.
-WINDOW_NICHES = {
-    "A1 W.C. window (left wing)": (1150, 845),
-    "A1 W.C. inner recess (left wing)": (1156, 855),
-    "A2 W.C. window (left wing)": (1376, 1052),
-    "A2 kitchen window (left wing)": (1522, 1156),
-    "A3 W.C. window": (2032, 1398),
-    "A3 kitchen window": (1867, 1399),
-    "A4 Zimmer 1 window (lower facade)": (1952, 2257),
-    "A5 W.C. window": (2345, 1398),
-    "A5 kitchen window": (2515, 1398),
-    "A6 kitchen window": (2953, 1398),
-    "A7 Zimmer 2 window (lower facade)": (3580, 2137),
-    "A8 kitchen window": (4069, 1395),
-    "A9 Zimmer 1 window (lower facade)": (5030, 2250),
-    "A10 W.C. window": (5362, 1392),
-    "A11 W.C. window": (5674, 1388),
-    "A12 kitchen window": (6538, 1389),
-    "A13 Zimmer 4 window (lower facade)": (7054, 2131),
-    "A14 kitchen window (right wing)": (7421, 1293),
-    "A15 W.C. window (right wing)": (7760, 930),
-    "A15 kitchen window (right wing)": (7883, 811),
-}
-
-
 @pytest.mark.parametrize("name", list(WINDOW_NICHES))
 def test_window_niches_unpainted(run, name):
     plan, res = run
@@ -248,17 +225,20 @@ def test_hatched_drain_boards_keep_original_ink(service_run):
     assert_drain_render(*service_run)
 
 
-# Wing bathrooms: the floor strip along the wall to the stairwell, between the fill and the inner
-# wall line, is painted (T20). The wall itself (between its two lines) stays white.
-STAIRWALL_STRIPS = {
-    "A1 bath upper (left wing)": (1152, 915),
-    "A1 bath lower (left wing)": (1100, 982),
-    "A15 bath (right wing)": (7806, 1032),
-}
-
-
 @pytest.mark.parametrize("name", list(STAIRWALL_STRIPS))
-def test_bathroom_strip_along_stairwell_wall_filled(run, name):
-    _, res = run
-    x, y = STAIRWALL_STRIPS[name]
-    assert (res.owner[y - 2:y + 3, x - 2:x + 3] >= 0).all(), f"{name}: strip along the wall not filled"
+def test_bathroom_strip_along_stairwell_wall_filled(service_run, name: str) -> None:
+    plan, res = service_run
+    (x, y), radius = STAIRWALL_STRIPS[name]
+    patch = np.s_[y - radius:y + radius + 1, x - radius:x + radius + 1]
+    expected = int(name.split()[0][1:]) - 1
+    assert (plan.gray[patch] > 128).all(), f"{name}: floor probe touches ink"
+    assert (res.owner[patch] == expected).all(), f"{name}: strip along the wall not filled"
+
+
+@pytest.mark.parametrize("name", list(STAIRWELL_CLEAR))
+def test_stairwall_strip_recovery_keeps_walls_and_stairwells_unpainted(service_run, name: str) -> None:
+    plan, res = service_run
+    x, y = STAIRWELL_CLEAR[name]
+    patch = np.s_[y - 2:y + 3, x - 2:x + 3]
+    assert (plan.gray[patch] > 200).any(), f"{name}: probe contains only ink"
+    assert (res.owner[patch] < 0).all(), f"{name}: stairwell or wall painted"

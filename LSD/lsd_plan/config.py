@@ -108,6 +108,7 @@ STAIR_CORE_WALL_MARGIN_M = 0.15   # wall runs this close to a tread end are stri
 STAIR_CORE_WALL_SHARE = 0.8       # a wall covering this share of a comb lengthwise splits it
 STAIR_BARRIER_CLOSE_M = 0.08      # closes hatching so hatched walls bound the landing allowance
 STAIR_CORE_TOUCH_M = 0.08         # landing space this close to a flight (across a tread line) belongs to it
+STAIR_SIDE_WALL_RUN_M = 0.45      # minimum wall run parallel to a flight
 
 # --- input and execution limits ---
 MAX_PIXELS = 60_000_000

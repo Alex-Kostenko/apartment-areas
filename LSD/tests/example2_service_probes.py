@@ -33,3 +33,55 @@ SERVICE_GAPS = {
     "A13 floor below the WC": ("A13", (7010, 1460)),
     "A14 floor beside bathtub": ("A14", (7643, 1266)),
 }
+
+
+# Clear 5×5 patches between glazing and the wall face, covering sections 6–12.
+WINDOW_NICHES = {
+    "A1 W.C. window (left wing)": (1150, 845),
+    "A1 W.C. inner recess (left wing)": (1156, 855),
+    "A2 W.C. window (left wing)": (1376, 1052),
+    "A2 kitchen window (left wing)": (1522, 1156),
+    "A3 W.C. window": (2032, 1398),
+    "A3 kitchen window": (1867, 1399),
+    "A4 Zimmer 1 window (lower facade)": (1952, 2257),
+    "A5 W.C. window": (2345, 1398),
+    "A5 kitchen window": (2515, 1398),
+    "A6 kitchen window": (2953, 1398),
+    "A7 Zimmer 2 window (lower facade)": (3580, 2137),
+    "A8 kitchen window": (4069, 1395),
+    "A9 Zimmer 1 window (lower facade)": (5030, 2250),
+    "A10 W.C. window": (5362, 1392),
+    "A11 W.C. window": (5674, 1388),
+    "A12 kitchen window": (6538, 1389),
+    "A13 Zimmer 4 window (lower facade)": (7054, 2131),
+    "A14 kitchen window (right wing)": (7421, 1293),
+    "A15 W.C. window (right wing)": (7760, 930),
+    "A15 kitchen window (right wing)": (7883, 811),
+}
+
+
+# Paper on the room side of stairwell walls (T20). Main-block slivers use pixel probes.
+STAIRWALL_STRIPS = {
+    "A1 bath upper (left wing)": ((1152, 915), 2),
+    "A1 bath lower (left wing)": ((1100, 982), 2),
+    "A2 bath (left wing)": ((1234, 1147), 2),
+    "A3 bath": ((2087, 1500), 0),
+    "A5 bath": ((2294, 1497), 2),
+    "A6 bath": ((3189, 1523), 0),
+    "A7 bath": ((3394, 1518), 0),
+    "A9 bath": ((4513, 1539), 0),
+    "A10 bath": ((5414, 1485), 0),
+    "A12 bath": ((6760, 1501), 2),
+    "A14 bath (right wing)": ((7679, 1203), 2),
+    "A15 bath (right wing)": ((7806, 1032), 2),
+}
+
+STAIRWELL_CLEAR = {
+    "left wing wall core": (1165, 926),
+    "right wing wall core": (7793, 1047),
+    "main block wall core": (2282, 1497),
+    "left wing flight": (1230, 1034),
+    "left wing landing": (1175, 1145),
+    "right wing landing": (7615, 1100),
+    "main block landing": (2180, 1690),
+}

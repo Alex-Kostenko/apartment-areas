@@ -4,8 +4,10 @@ import numpy as np
 import pytest
 
 from lsd_plan.apartments import group_apartments
+from lsd_plan.fill import clean_fill_edges
 from lsd_plan.rooms import find_rooms
-from lsd_plan.stairs import detect_stairs
+from lsd_plan.stair_sides import fill_stair_side_strips
+from lsd_plan.stairs import detect_stairs, stair_masks
 from lsd_plan.types import RoomMap, Scale
 
 
@@ -93,3 +95,27 @@ def test_landing_allowance_stops_at_walls():
     assert mask[195, 160] == 1  # landing in front of the last tread
     assert mask[150, 126] == 0  # beyond the side wall, inside the side allowance
     assert mask[215, 160] == 0  # beyond the landing wall
+
+
+def test_fill_reaches_room_face_of_stair_side_wall() -> None:
+    segments, _ = _comb(0)
+    walls = np.zeros((320, 320), dtype=np.uint8)
+    walls[55:181, 128:136] = 1  # band between the two ink lines beside the flight
+    walls[55:181, 50] = 1
+    walls[[55, 180], 50:128] = 1
+    gray = np.full_like(walls, 255)
+    gray[55:181, [128, 135]] = 0
+    scale = Scale(40)
+
+    stairs, spill, count = stair_masks(segments, scale, (0,), shape=walls.shape, walls=walls)
+    rooms = find_rooms(walls | stairs, scale)
+    raw_owner = rooms.labels - 1
+    trimmed = clean_fill_edges(raw_owner, gray, walls, scale)
+    owner = fill_stair_side_strips(trimmed, spill, gray, rooms.exterior)
+
+    assert count == 1
+    assert (raw_owner[90:165, 124:128] < 0).all()
+    assert (owner[90:165, 124:128] >= 0).all()
+    assert (owner[90:165, 128:136] < 0).all()
+    assert stairs[140, 160] and stairs[200, 160]
+    assert owner[140, 160] < 0 and owner[200, 160] < 0

@@ -8,6 +8,7 @@ import numpy as np
 
 from . import config as C
 from .segments import seg_angle, seg_length
+from .stair_sides import clip_side_allowance
 from .types import Scale
 
 
@@ -131,7 +132,8 @@ def _straddles_wall(core: np.ndarray, walls: np.ndarray, scale: Scale) -> bool:
     return bool(covered.max(initial=0) >= C.STAIR_CORE_WALL_SHARE)
 
 
-def _confine(mask: np.ndarray, cores: np.ndarray, walls: np.ndarray, scale: Scale) -> np.ndarray:
+def _confine(mask: np.ndarray, cores: np.ndarray, walls: np.ndarray, scale: Scale,
+             flights: list[tuple[np.ndarray, np.ndarray]]) -> tuple[np.ndarray, np.ndarray]:
     """Keep the landing allowance only where free space reaches a flight without crossing a wall.
 
     Thin lines (treads, landing edges) are not barriers; hatched walls are solidified first.
@@ -147,7 +149,9 @@ def _confine(mask: np.ndarray, cores: np.ndarray, walls: np.ndarray, scale: Scal
     keep = np.zeros(count, dtype=bool)
     keep[np.unique(components[(near != 0) & free])] = True
     keep[0] = False
-    return keep[components].astype(np.uint8)
+    confined = keep[components]
+    side_spill = confined & ~clip_side_allowance(barrier, flights, scale) & (walls == 0) & (cores == 0)
+    return confined.astype(np.uint8), side_spill
 
 
 def detect_stairs(segments: np.ndarray, scale: Scale, angles: Iterable[float],
@@ -160,6 +164,14 @@ def detect_stairs(segments: np.ndarray, scale: Scale, angles: Iterable[float],
     mask, combs crossed lengthwise by a wall (counters beside the flight) are rejected
     and the landing allowance stops at walls instead of spilling into rooms beyond.
     """
+    stairs, spill, count = stair_masks(segments, scale, angles, shape=shape, walls=walls)
+    return stairs & ~spill, count
+
+
+def stair_masks(segments: np.ndarray, scale: Scale, angles: Iterable[float],
+                *, shape: Optional[tuple[int, int]] = None,
+                walls: Optional[np.ndarray] = None) -> tuple[np.ndarray, np.ndarray, int]:
+    """Return the stair barrier and separately tag wall-side spill for paint cleanup."""
     lengths = seg_length(segments) / scale.px_per_m if len(segments) else np.empty(0)
     treads = segments[(lengths >= C.STAIR_TREAD_FRAGMENT_MIN_M)
                       & (lengths <= C.STAIR_TREAD_WIDTH_MAX_M)]
@@ -175,6 +187,7 @@ def detect_stairs(segments: np.ndarray, scale: Scale, angles: Iterable[float],
     mask = np.zeros(shape, dtype=np.uint8)
     core_mask = np.zeros(shape, dtype=np.uint8)
     cores = []
+    accepted = []
     for count, core, box in flights:
         if count < C.STAIR_TREAD_COUNT_MIN and not any(_paired_flight(core, other) for other in strong):
             continue
@@ -182,11 +195,14 @@ def detect_stairs(segments: np.ndarray, scale: Scale, angles: Iterable[float],
         if any(_same_flight(core, other, min(area, other_area)) for other, other_area in cores):
             continue
         cores.append((core, area))
+        accepted.append((core, box))
         cv2.fillConvexPoly(mask, np.rint(box * scale.px_per_m).astype(np.int32), 1)
         cv2.fillConvexPoly(core_mask, np.rint(core * scale.px_per_m).astype(np.int32), 1)
     if walls is not None and cores:
-        mask = _confine(mask, core_mask, walls, scale)
-    return mask, len(cores)
+        mask, spill = _confine(mask, core_mask, walls, scale, accepted)
+    else:
+        spill = np.zeros(shape, dtype=bool)
+    return mask, spill, len(cores)
 
 
 def exclude_stair_rooms(labels: np.ndarray, mask: Optional[np.ndarray]) -> np.ndarray:
