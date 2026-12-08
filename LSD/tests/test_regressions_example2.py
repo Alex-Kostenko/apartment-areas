@@ -6,7 +6,6 @@ import math
 import shutil
 from pathlib import Path
 
-import cv2
 import numpy as np
 import pytest
 
@@ -16,6 +15,8 @@ from lsd_plan.pipeline import analyze_path
 from lsd_plan.plan_io import load_plan
 
 from tests.example2_drain_probes import HATCHED_CELLS, assert_drain_render
+from tests.example2_geometry import PAD, edge_alignment
+from tests.example2_landing_probes import LANDINGS
 from tests.example2_service_probes import (
     BATHROOM_FLOORS, SERVICE_FLOORS, SERVICE_GAPS, STAIRWALL_STRIPS, STAIRWELL_CLEAR, WINDOW_NICHES,
 )
@@ -60,29 +61,6 @@ def run():
     return plan, res
 
 
-PAD = 20
-
-
-def _edge_alignment(mask: np.ndarray, angles_deg) -> float:
-    """Частка довжини контуру заливки, що йде під одним із кутів стін (mod 90°, допуск 8°).
-    mask — кроп із запасом PAD; відрізки з серединою в запасі (рамка кропу) не рахуються."""
-    contours, _ = cv2.findContours(mask.astype(np.uint8), cv2.RETR_LIST, cv2.CHAIN_APPROX_NONE)
-    h, w = mask.shape
-    good = total = 0.0
-    for c in contours:
-        poly = cv2.approxPolyDP(c, 2.0, True).reshape(-1, 2).astype(float)
-        for a, b in zip(poly, np.roll(poly, -1, axis=0)):
-            length = float(np.hypot(*(b - a)))
-            mx, my = (a + b) / 2
-            if length < 12 or not (PAD <= mx < w - PAD and PAD <= my < h - PAD):
-                continue
-            ang = math.degrees(math.atan2(b[1] - a[1], b[0] - a[0])) % 90
-            total += length
-            if any(min(abs(ang - t % 90), 90 - abs(ang - t % 90)) <= 8 for t in angles_deg):
-                good += length
-    return good / total if total else 1.0
-
-
 @pytest.mark.parametrize("name", list(ROIS))
 def test_fill_edges_follow_wall_angles(run, name):
     plan, res = run
@@ -90,7 +68,7 @@ def test_fill_edges_follow_wall_angles(run, name):
     wings = [a for a in res.extra.get("angles_deg", []) if 10 <= abs(a) % 90 <= 80]
     angles = [0.0] if kind == "main" else wings
     assert angles, "no wing angle detected"
-    share = _edge_alignment(res.owner[y0 - PAD:y1 + PAD, x0 - PAD:x1 + PAD] >= 0, angles)
+    share = edge_alignment(res.owner[y0 - PAD:y1 + PAD, x0 - PAD:x1 + PAD] >= 0, angles)
     assert share >= 0.9, f"{name}: only {share:.0%} of fill edges follow walls (rounded/stepped corners)"
 
 
@@ -220,7 +198,6 @@ def test_hatched_drain_boards_filled(service_run, name):
     assert share >= 0.9, f"{name}: only {share:.0%} of the hatched cell is painted"
 
 
-
 def test_hatched_drain_boards_keep_original_ink(service_run):
     assert_drain_render(*service_run)
 
@@ -242,3 +219,13 @@ def test_stairwall_strip_recovery_keeps_walls_and_stairwells_unpainted(service_r
     patch = np.s_[y - 2:y + 3, x - 2:x + 3]
     assert (plan.gray[patch] > 200).any(), f"{name}: probe contains only ink"
     assert (res.owner[patch] < 0).all(), f"{name}: stairwell or wall painted"
+
+
+@pytest.mark.parametrize("name", list(LANDINGS))
+def test_stairwell_landings_unpainted(service_run, name):
+    """Shared landings (Geschosspodest) in every section and wing belong to no flat (T19)."""
+    plan, res = service_run
+    x, y = LANDINGS[name]
+    patch = np.s_[y - 2:y + 3, x - 2:x + 3]
+    assert (plan.gray[patch] > 128).all(), f"{name}: probe touches ink"
+    assert (res.owner[patch] < 0).all(), f"{name}: landing painted"

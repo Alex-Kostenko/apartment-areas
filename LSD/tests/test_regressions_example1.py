@@ -50,6 +50,9 @@ TERRACES2 = {
     "lower right terrace": (2510, 1070),
     "outside left terrace return": (540, 1400),
 }
+# Treppenhaus/Geschosspodest below the flight in both plans: shared, never painted (T19).
+LANDINGS = {(1, "plan 1 left"): (750, 847), (1, "plan 1 right"): (2233, 633),
+            (2, "plan 2 left"): (783, 783), (2, "plan 2 right"): (2233, 570)}
 
 
 @pytest.mark.parametrize("name", list(COUNTERS))
@@ -87,3 +90,9 @@ def test_example1_plan2_kitchen_walls_unpainted(xy):
 def test_example1_plan2_terrace_unpainted(name):
     x, y = TERRACES2[name]
     assert not (_owner(2)[y - 2:y + 3, x - 2:x + 3] >= 0).any(), f"plan 2 {name}: painted"
+
+
+@pytest.mark.parametrize("key", list(LANDINGS))
+def test_example1_landings_unpainted(key):
+    x, y = LANDINGS[key]
+    assert not (_owner(key[0])[y - 2:y + 3, x - 2:x + 3] >= 0).any(), f"{key[1]} landing: painted"
