@@ -24,6 +24,16 @@ ROIS = {
 }
 # Кухонні столи вздовж стіни (A3), центри комірок
 COUNTER_CELLS = [(1940, 1435), (1940, 1555), (1940, 1595), (1940, 1635)]
+# Комірки кухонного ряду (мийка, стільниця) в інших секціях і крилах (T14), центри комірок
+KITCHEN_CELLS = {
+    "A2 sink (left wing)": (1395, 1168),
+    "A8 counter top": (4148, 1440),
+    "A8 sink": (4153, 1478),
+    "A10 sink": (5263, 1448),
+    "A11 counter top": (5761, 1455),
+    "A11 counter low": (5758, 1572),
+    "A13 sink": (7109, 1455),
+}
 # Перетини подвійних перегородок: центр, напрямок поперек, напівдовжина
 PARTITION_CROSSINGS = {
     "A3 counter|bath": ((1966, 1550), (1.0, 0.0), 14),
@@ -90,3 +100,10 @@ def test_example2_partitions_white(run, name):
         run_len = run_len + 1 if white else 0
         best = max(best, run_len)
     assert best >= 2, f"{name}: partition interior is painted"
+
+
+@pytest.mark.parametrize("name", list(KITCHEN_CELLS))
+def test_kitchen_cells_filled(run, name):
+    _, res = run
+    x, y = KITCHEN_CELLS[name]
+    assert (res.owner[y - 2:y + 3, x - 2:x + 3] >= 0).all(), f"{name}: kitchen cell not filled"
