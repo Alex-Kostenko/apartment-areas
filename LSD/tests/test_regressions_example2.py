@@ -134,15 +134,35 @@ def test_a4_room_corner_under_window_filled(run, xy):
     assert (res.owner[y - 2:y + 3, x - 2:x + 3] >= 0).all(), f"A4 corner at {xy} not filled"
 
 
-# Window niches in the thickness of the outer wall stay unpainted (T16); Codex adds probes for the other windows.
+# Clear 5×5 patches between glazing and the wall face, covering sections 6–12.
 WINDOW_NICHES = {
-    "A5 W.C. window": (2345, 1397),
-    "A4 hall window": (2058, 1793),
+    "A1 W.C. window (left wing)": (1150, 845),
+    "A1 W.C. inner recess (left wing)": (1156, 855),
+    "A2 W.C. window (left wing)": (1376, 1052),
+    "A2 kitchen window (left wing)": (1522, 1156),
+    "A3 W.C. window": (2032, 1398),
+    "A3 kitchen window": (1867, 1399),
+    "A4 Zimmer 1 window (lower facade)": (1952, 2257),
+    "A5 W.C. window": (2345, 1398),
+    "A5 kitchen window": (2515, 1398),
+    "A6 kitchen window": (2953, 1398),
+    "A7 Zimmer 2 window (lower facade)": (3580, 2137),
+    "A8 kitchen window": (4069, 1395),
+    "A9 Zimmer 1 window (lower facade)": (5030, 2250),
+    "A10 W.C. window": (5362, 1392),
+    "A11 W.C. window": (5674, 1388),
+    "A12 kitchen window": (6538, 1389),
+    "A13 Zimmer 4 window (lower facade)": (7054, 2131),
+    "A14 kitchen window (right wing)": (7421, 1293),
+    "A15 W.C. window (right wing)": (7760, 930),
+    "A15 kitchen window (right wing)": (7883, 811),
 }
 
 
 @pytest.mark.parametrize("name", list(WINDOW_NICHES))
 def test_window_niches_unpainted(run, name):
-    _, res = run
+    plan, res = run
     x, y = WINDOW_NICHES[name]
-    assert not (res.owner[y - 2:y + 3, x - 2:x + 3] >= 0).any(), f"{name}: window niche painted"
+    patch = np.s_[y - 2:y + 3, x - 2:x + 3]
+    assert (plan.gray[patch] > 128).all(), f"{name}: probe touches ink"
+    assert (res.owner[patch] < 0).all(), f"{name}: window niche painted"

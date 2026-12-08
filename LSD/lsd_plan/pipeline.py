@@ -26,6 +26,7 @@ from .stairs import detect_stairs
 from .terraces import exclude_terraces
 from .types import AnalysisResult
 from .walls import color_linework, extend_openings, faint_linework, swing_openings, wall_masks
+from .windows import exclude_window_niches
 
 
 def analyze_bytes(data: bytes, filename: str, options: AnalyzeOptions) -> AnalysisResult:
@@ -47,9 +48,7 @@ def analyze_path(path: str, options: AnalyzeOptions) -> AnalysisResult:
     plan = load_plan(path, page=options.page, region=options.region, dpi=options.dpi,
                      paper_scale=options.paper_scale, px_per_m=options.px_per_m)
     scale = plan.scale
-    warnings = []
-    if scale.source == "assumed":
-        warnings.append(msg(options.locale, "warn_scale_assumed"))
+    warnings = [msg(options.locale, "warn_scale_assumed")] if scale.source == "assumed" else []
     ink = ink_map(plan.gray)
     segments = detect_segments(plan.gray, scale)
     angles = dominant_angles(segments, scale)
@@ -84,6 +83,7 @@ def analyze_path(path: str, options: AnalyzeOptions) -> AnalysisResult:
     owner = fill_fixture_lines(fill_pockets(owner, rooms, physical_walls, scale, ink=ink),
                                physical_walls, band_mask, scale)
     owner = clean_fill_edges(owner, plan.gray, band_mask, scale, exterior=rooms.exterior)
+    owner = exclude_window_niches(owner, ink, plan.gray, rooms.exterior, scale, angles)
     png = render_overlay(plan.rgb, owner, apartments, white_mask)
     return AnalysisResult(
         apartments=tuple(apartments), warnings=tuple(warnings), owner=owner.astype(np.int16), scale=scale,
