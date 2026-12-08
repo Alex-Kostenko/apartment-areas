@@ -166,3 +166,18 @@ def test_window_niches_unpainted(run, name):
     patch = np.s_[y - 2:y + 3, x - 2:x + 3]
     assert (plan.gray[patch] > 128).all(), f"{name}: probe touches ink"
     assert (res.owner[patch] < 0).all(), f"{name}: window niche painted"
+
+
+# Bathrooms (W.C./Bad) left out of every flat although their fixtures are drawn (T17): floor points.
+BATHROOM_FLOORS = {
+    "A12 W.C./Bad": (6741, 1414),
+    "A13 W.C./Bad": (7015, 1411),
+    "A14 W.C./Bad (right wing)": (7592, 1170),
+}
+
+
+@pytest.mark.parametrize("name", list(BATHROOM_FLOORS))
+def test_bathroom_rooms_filled(run, name):
+    _, res = run
+    x, y = BATHROOM_FLOORS[name]
+    assert (res.owner[y - 2:y + 3, x - 2:x + 3] >= 0).all(), f"{name}: bathroom floor not filled"
