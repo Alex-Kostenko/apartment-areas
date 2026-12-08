@@ -13,7 +13,8 @@ from .apartments import group_apartments, mixed_outdoor_rooms
 from .fill import clean_fill_edges, fill_fixture_lines, fill_pockets, finalize
 from .ink import ink_map
 from .messages import msg
-from .ocr import has_floor_prefix, run_ocr
+from .captions import uses_floor_captions
+from .ocr import run_ocr
 from .options import AnalyzeOptions
 from .orientation import dominant_angles
 from .pairs import bands_mask, find_wall_bands
@@ -65,8 +66,8 @@ def analyze_path(path: str, options: AnalyzeOptions) -> AnalysisResult:
     words = run_ocr(plan.rgb, scale=scale) if options.ocr else []
     if options.ocr and not words:
         warnings.append(msg(options.locale, "warn_no_ocr"))
-    floor_captions = sum(has_floor_prefix(word.text) for word in words) >= C.FLOOR_PLAN_MIN_CAPTIONS
     rooms = find_rooms(walls, scale, band_mask, angles=angles)
+    floor_captions = uses_floor_captions(rooms, words, scale)
     enhanced, openings = _enhance_walls(plan, ink, walls, openings, rooms, angles, stairs, words, floor_captions)
     if np.any(enhanced != walls):
         walls = enhanced

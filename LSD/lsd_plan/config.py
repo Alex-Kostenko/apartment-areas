@@ -151,7 +151,10 @@ DOOR_ARC_INSIDE_ANGLES_DEG = (12, 78)
 COLOR_WALL_MIN_CHROMA = 12
 COLOR_WALL_MIN_RUN_M = 1.6
 COLOR_WALL_INTERRUPTION_M = 0.06
-FLOOR_PLAN_MIN_CAPTIONS = 3
+# Caption-driven grouping (CAD drawings, example1): most indoor rooms of at least 4 m² carry a B.F. caption.
+# Measured: example1 0.75-0.95, the old scan example2 0.26-0.30 once OCR reads it at full resolution.
+FLOOR_CAPTION_ROOM_MIN_M2 = 4.0
+FLOOR_PLAN_MIN_CAPTION_COVERAGE = 0.6
 MAX_UNPUNCTUATED_FLOOR_M2 = 65.0
 LIVING_ANCHOR_MIN_M2 = 20.0
 FAINT_WALL_ADAPTIVE_CONTRAST = 6
