@@ -15,6 +15,8 @@ from lsd_plan.options import AnalyzeOptions
 from lsd_plan.pipeline import analyze_path
 from lsd_plan.plan_io import load_plan
 
+from tests.example2_service_probes import BATHROOM_FLOORS, SERVICE_FLOORS, SERVICE_GAPS
+
 SAMPLE = Path(__file__).resolve().parents[2] / "samples" / "example2_input.pdf"
 pytestmark = pytest.mark.skipif(not SAMPLE.exists(), reason="sample PDF missing")
 
@@ -39,6 +41,10 @@ KITCHEN_CELLS = {
 # Перетини подвійних перегородок: центр, напрямок поперек, напівдовжина
 PARTITION_CROSSINGS = {
     "A3 counter|bath": ((1966, 1550), (1.0, 0.0), 14),
+    "A5 kitchen|bath": ((2403, 1445), (1.0, 0.0), 17),
+    "A12 kitchen|bath": ((6648, 1440), (1.0, 0.0), 16),
+    "A13 kitchen|bath": ((7078, 1440), (1.0, 0.0), 16),
+    "A14 kitchen|bath": ((7562, 1253), (1 / math.sqrt(2), -1 / math.sqrt(2)), 16),
     "A14 diagonal": ((7962, 1542), (1 / math.sqrt(2), -1 / math.sqrt(2)), 14),
 }
 
@@ -111,10 +117,16 @@ def test_kitchen_cells_filled(run, name):
     assert (res.owner[y - 2:y + 3, x - 2:x + 3] >= 0).all(), f"{name}: kitchen cell not filled"
 
 
-@pytest.mark.skipif(shutil.which("tesseract") is None, reason="tesseract missing")
-def test_full_resolution_ocr_keeps_the_old_scan_out_of_caption_mode():
+@pytest.fixture(scope="module")
+def ocr_result():
+    if shutil.which("tesseract") is None:
+        pytest.skip("tesseract missing")
+    return analyze_path(str(SAMPLE), AnalyzeOptions(ocr=True))
+
+
+def test_full_resolution_ocr_keeps_the_old_scan_out_of_caption_mode(ocr_result):
     """Readable B.F. captions on a few rooms must not switch the old scan to caption-driven grouping."""
-    res = analyze_path(str(SAMPLE), AnalyzeOptions(ocr=True))
+    res = ocr_result
     areas = sorted(a.area_m2 for a in res.apartments)
     assert len(areas) == 15, areas
     assert areas[0] >= 40, f"a room was split off as a flat: {areas}"
@@ -168,16 +180,50 @@ def test_window_niches_unpainted(run, name):
     assert (res.owner[patch] < 0).all(), f"{name}: window niche painted"
 
 
-# Bathrooms (W.C./Bad) left out of every flat although their fixtures are drawn (T17): floor points.
-BATHROOM_FLOORS = {
-    "A12 W.C./Bad": (6741, 1414),
-    "A13 W.C./Bad": (7015, 1411),
-    "A14 W.C./Bad (right wing)": (7592, 1170),
-}
-
-
 @pytest.mark.parametrize("name", list(BATHROOM_FLOORS))
 def test_bathroom_rooms_filled(run, name):
     _, res = run
     x, y = BATHROOM_FLOORS[name]
     assert (res.owner[y - 2:y + 3, x - 2:x + 3] >= 0).all(), f"{name}: bathroom floor not filled"
+
+
+@pytest.fixture(scope="module", params=(False, True), ids=("no-ocr", "ocr"))
+def service_run(request, run):
+    plan, no_ocr = run
+    return plan, request.getfixturevalue("ocr_result") if request.param else no_ocr
+
+
+@pytest.mark.parametrize("flat", tuple(SERVICE_FLOORS))
+def test_service_rooms_belong_to_the_same_flat(service_run, flat):
+    plan, res = service_run
+    expected = int(flat[1:]) - 1  # Geometric west-to-east order in this drawing.
+    for x, y in SERVICE_FLOORS[flat]:
+        patch = np.s_[y - 2:y + 3, x - 2:x + 3]
+        assert (plan.gray[patch] > 128).all(), f"floor probe at {(x, y)} touches ink"
+        assert (res.owner[patch] == expected).all(), f"{flat} floor at {(x, y)} has the wrong owner"
+
+
+@pytest.mark.parametrize("name", tuple(SERVICE_GAPS))
+def test_service_room_gaps_filled(service_run, name):
+    plan, res = service_run
+    flat, (x, y) = SERVICE_GAPS[name]
+    expected = int(flat[1:]) - 1
+    patch = np.s_[y - 2:y + 3, x - 2:x + 3]
+    assert (plan.gray[patch] > 128).all(), f"{name}: probe touches ink"
+    assert (res.owner[patch] == expected).all(), f"{name}: floor gap"
+
+
+@pytest.mark.parametrize("flat", ("A5", "A12", "A13", "A14"))
+def test_fixed_bathrooms_keep_the_whole_partition_unpainted(service_run, flat):
+    plan, res = service_run
+    (cx, cy), (dx, dy), half = PARTITION_CROSSINGS[f"{flat} kitchen|bath"]
+    x, y = np.rint([(cx + dx * t, cy + dy * t) for t in range(-half, half + 1)]).astype(int).T
+    owners = res.owner[y, x]
+    expected = int(flat[1:]) - 1
+    assert owners[0] == owners[-1] == expected
+    # The ink on either side of the clear wall core bounds the non-painted run.
+    ink = plan.gray[y, x] < 128
+    near = np.flatnonzero(ink[:half])
+    far = np.flatnonzero(ink[half + 1:]) + half + 1
+    assert near.size and far.size and far[0] - near[-1] >= 3
+    assert (owners[near[-1]:far[0] + 1] < 0).all()

@@ -10,7 +10,8 @@ import numpy as np
 from . import config as C
 from .chains import drop_fixture_rings
 from .apartments import group_apartments, mixed_outdoor_rooms
-from .fill import clean_fill_edges, fill_fixture_lines, fill_pockets, finalize
+from .fill import clean_fill_edges, core_walls, fill_fixture_lines, fill_pockets, finalize
+from .fixtures import Fixture, detect_fixtures, fixture_cores, sanitary_bridge_zone
 from .ink import ink_map
 from .messages import msg
 from .captions import uses_floor_captions
@@ -21,10 +22,11 @@ from .pairs import bands_mask, find_wall_bands
 from .plan_io import load_plan
 from .render import render_overlay
 from .rooms import find_rooms
+from .sanitary_partitions import recover_sanitary_partitions
 from .segments import detect_segments
 from .stairs import detect_stairs
 from .terraces import exclude_terraces
-from .types import AnalysisResult
+from .types import AnalysisResult, PlanImage, RoomMap, Scale, WallBand, Word
 from .walls import color_linework, extend_openings, faint_linework, swing_openings, wall_masks
 from .windows import exclude_window_niches
 
@@ -51,11 +53,14 @@ def analyze_path(path: str, options: AnalyzeOptions) -> AnalysisResult:
     warnings = [msg(options.locale, "warn_scale_assumed")] if scale.source == "assumed" else []
     ink = ink_map(plan.gray)
     segments = detect_segments(plan.gray, scale)
-    angles = dominant_angles(segments, scale)
-    bands = drop_fixture_rings(find_wall_bands(segments, ink, scale, angles), plan.gray.shape, scale)
-    partitions = [b for b in bands if b.kind == "partition"]
-    band_mask = bands_mask(bands, plan.gray.shape)
+    angles = tuple(dominant_angles(segments, scale))
+    fixtures = detect_fixtures(ink, scale)
+    zone = sanitary_bridge_zone(fixtures, ink.shape, scale)
+    bands = _wall_bands(segments, ink, scale, angles, zone, fixtures)
+    partitions = tuple(b for b in bands if b.kind == "partition")
     white_mask = bands_mask(partitions, plan.gray.shape)
+    structural = bands_mask([band for band in bands if band.kind == "structural"], plan.gray.shape)
+    band_mask = structural | white_mask
     walls, openings = wall_masks(ink, band_mask, scale, angles)
     stairs, stair_count = detect_stairs(segments, scale, angles, shape=plan.gray.shape, walls=walls)
     if stair_count:
@@ -67,23 +72,20 @@ def analyze_path(path: str, options: AnalyzeOptions) -> AnalysisResult:
         warnings.append(msg(options.locale, "warn_no_ocr"))
     rooms = find_rooms(walls, scale, band_mask, angles=angles)
     floor_captions = uses_floor_captions(rooms, words, scale)
-    enhanced, openings = _enhance_walls(plan, ink, walls, openings, rooms, angles, stairs, words, floor_captions)
+    enhanced, openings = _enhance_walls(plan, ink, walls, openings, rooms, angles, stairs, words,
+                                        floor_captions, fixtures, zone)
     if np.any(enhanced != walls):
         walls = enhanced
         rooms = find_rooms(walls, scale, band_mask, angles=angles)
     rooms = finalize(exclude_terraces(rooms, walls, ink, scale), walls, band_mask, scale)
+    blocked = _partition_barriers(walls & ~openings, structural, white_mask, scale)
     apartments, owner, notes = group_apartments(
         rooms, words, scale, options.locale, openings=openings, wall_mask=walls, stair_mask=stairs,
-        floor_captions=floor_captions,
+        floor_captions=floor_captions, fixtures=fixtures, partitions=partitions,
+        blocked=blocked,
     )
-    warnings.extend(notes)
-    if not apartments:
-        warnings.append(msg(options.locale, "warn_no_apartments"))
-    physical_walls = walls & ~openings
-    owner = fill_fixture_lines(fill_pockets(owner, rooms, physical_walls, scale, ink=ink),
-                               physical_walls, band_mask, scale)
-    owner = clean_fill_edges(owner, plan.gray, band_mask, scale, exterior=rooms.exterior)
-    owner = exclude_window_niches(owner, ink, plan.gray, rooms.exterior, scale, angles)
+    warnings.extend(notes if apartments else [*notes, msg(options.locale, "warn_no_apartments")])
+    owner = _paint_owner(owner, rooms, walls & ~openings, band_mask, ink, plan, angles)
     png = render_overlay(plan.rgb, owner, apartments, white_mask)
     return AnalysisResult(
         apartments=tuple(apartments), warnings=tuple(warnings), owner=owner.astype(np.int16), scale=scale,
@@ -93,7 +95,33 @@ def analyze_path(path: str, options: AnalyzeOptions) -> AnalysisResult:
     )
 
 
-def _enhance_walls(plan, ink, walls, openings, rooms, angles, stairs, words, floor_captions):
+def _partition_barriers(walls: np.ndarray, structural: np.ndarray, partitions: np.ndarray,
+                        scale: Scale) -> np.ndarray:
+    # Follow a thin partition face past unlabeled counter cells, stopping at structural ink.
+    thick = core_walls(walls, structural, scale)
+    return (structural != 0) | ((thick != 0) & (partitions == 0))
+
+
+def _wall_bands(segments: np.ndarray, ink: np.ndarray, scale: Scale, angles: tuple[float, ...],
+                zone: np.ndarray, fixtures: tuple[Fixture, ...]) -> tuple[WallBand, ...]:
+    detected = tuple(drop_fixture_rings(find_wall_bands(segments, ink, scale, angles), ink.shape, scale))
+    return detected + recover_sanitary_partitions(ink, zone, fixtures, detected, scale)
+
+
+def _paint_owner(owner: np.ndarray, rooms: RoomMap, physical_walls: np.ndarray,
+                 band_mask: np.ndarray, ink: np.ndarray, plan: PlanImage,
+                 angles: tuple[float, ...]) -> np.ndarray:
+    scale = plan.scale
+    owner = fill_fixture_lines(fill_pockets(owner, rooms, physical_walls, scale, ink=ink),
+                               physical_walls, band_mask, scale)
+    owner = clean_fill_edges(owner, plan.gray, band_mask, scale, exterior=rooms.exterior)
+    return exclude_window_niches(owner, ink, plan.gray, rooms.exterior, scale, angles)
+
+
+def _enhance_walls(plan: PlanImage, ink: np.ndarray, walls: np.ndarray, openings: np.ndarray,
+                   rooms: RoomMap, angles: tuple[float, ...], stairs: np.ndarray, words: list[Word],
+                   floor_captions: bool, fixtures: tuple[Fixture, ...], zone: np.ndarray
+                   ) -> tuple[np.ndarray, np.ndarray]:
     colored = color_linework(plan.rgb, plan.scale, angles)
     if colored is None:
         mixed = mixed_outdoor_rooms(rooms, words)
@@ -105,6 +133,6 @@ def _enhance_walls(plan, ink, walls, openings, rooms, angles, stairs, words, flo
         walls, added_openings = extend_openings(walls, colored & (rooms.labels > 0), plan.scale, angles)
         openings = openings | added_openings
     swing = swing_openings(ink, walls & ~openings, plan.scale, angles,
-                           require_leaf=not floor_captions)
-    swing &= stairs == 0
+                           require_leaf=not floor_captions, fixture_core=fixture_cores(fixtures, ink.shape, plan.scale))
+    swing &= (stairs == 0) & (zone == 0)
     return walls | swing, openings | swing

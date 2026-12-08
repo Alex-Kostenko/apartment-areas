@@ -215,7 +215,7 @@ def _leaf_supported(center, radius, angle, ink_near):
 
 
 def swing_openings(ink: np.ndarray, walls: np.ndarray, scale: Scale, angles,
-                   *, require_leaf: bool = False) -> np.ndarray:
+                   *, require_leaf: bool = False, fixture_core: np.ndarray | None = None) -> np.ndarray:
     """Return bridge pixels for detected swing arcs with a pair of wall jambs."""
     bridges = np.zeros_like(walls, dtype=np.uint8)
     circles = _circles(ink, scale)
@@ -229,5 +229,7 @@ def swing_openings(ink: np.ndarray, walls: np.ndarray, scale: Scale, angles,
         for angle in angles or (0.0,):
             chords = _chords(np.array([x, y]), radius, angle, ink_near, wall_near, scale, require_leaf)
             for first, second in chords:
-                cv2.line(bridges, tuple(first), tuple(second), 1, scale.px(C.DOOR_BRIDGE_THICK_M))
+                points = np.linspace(first, second, max(2, int(np.linalg.norm(first - second))))
+                if fixture_core is None or not _mask_samples(fixture_core, points).any():
+                    cv2.line(bridges, tuple(first), tuple(second), 1, scale.px(C.DOOR_BRIDGE_THICK_M))
     return bridges & (walls == 0)

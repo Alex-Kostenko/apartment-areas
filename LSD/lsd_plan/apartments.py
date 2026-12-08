@@ -9,6 +9,10 @@ import cv2
 import numpy as np
 
 from .adjacency import adjacency, attach_line_split  # noqa: F401  (adjacency re-exported)
+from .apartment_warnings import group_warnings
+from .fixtures import Fixture
+from .private_rooms import (attach_private_rooms, detached_private_rooms, recover_service_doorways,
+                            room_kinds, service_barriers)
 from .grouping import group_interior, party_wall_pairs, refine_groups
 from .config import (MIN_ROOM_INRADIUS_M, OCR_ID_MIN_CONFIDENCE, MIN_ROOM_M2, LIVING_ANCHOR_MIN_M2, OCR_AREA_TOKEN_GAP_HEIGHT_RATIO, PRINTED_AREA_REL_TOL,
                      TINY_ROOM_M2)
@@ -16,8 +20,7 @@ from .messages import msg
 from .ocr import (APARTMENT_ID_RE, floor_areas, has_floor_prefix, is_common, is_kitchen,
                   is_living, is_outdoor, is_private, is_shared_landing, parse_printed_area)
 from .stairs import exclude_stair_rooms
-from .types import Apartment, RoomMap, Scale, Word
-
+from .types import Apartment, RoomMap, Scale, WallBand, Word
 
 def _center(word: Word) -> tuple[float, float]:
     return (word.x0 + word.x1) / 2, (word.y0 + word.y1) / 2
@@ -182,6 +185,7 @@ def group_apartments(
     rooms: RoomMap, words: list[Word], scale: Scale, locale: str,
     openings: np.ndarray | None = None, wall_mask: np.ndarray | None = None,
     stair_mask: np.ndarray | None = None, *, floor_captions: bool = False,
+    fixtures: tuple[Fixture, ...] = (), partitions: tuple[WallBand, ...] = (), blocked: np.ndarray | None = None,
 ) -> tuple[list[Apartment], np.ndarray, list[str]]:
     """Group rooms, returning apartments, zero-based ownership and localized warnings."""
     labels = exclude_stair_rooms(np.where(rooms.exterior, 0, rooms.labels), stair_mask)
@@ -198,28 +202,27 @@ def group_apartments(
     }
     kitchens = {room for room in eligible if any(map(is_kitchen, words_by_room.get(room, ())))}
     room_m2 = {r: float(geometry[0][r]) / scale.px_per_m**2 for r in eligible}
-    groups = _eligible_groups(graph, eligible, kitchens, room_m2, labels, wall_mask,
-                              openings, scale, words_by_room, floor_captions)
-    groups = attach_line_split(groups, eligible, labels if wall_mask is None else np.where(wall_mask, 0, labels), scale)
+    kinds = room_kinds(labels, room_m2, fixtures, words_by_room, scale)
+    private = {r for r, kind in kinds.items() if kind != "unknown"}
+    faces = labels if wall_mask is None else np.where(wall_mask, 0, labels)
+    barriers = service_barriers(rooms.exterior, blocked, stair_mask)
+    detached = detached_private_rooms(kinds, graph, room_m2) if wall_mask is not None and not floor_captions else set()
+    if wall_mask is not None and detached:
+        graph = recover_service_doorways(graph, detached, faces, barriers | (wall_mask != 0), eligible, scale)
+        detached = detached_private_rooms(kinds, graph, room_m2)
+    groups = _eligible_groups(graph, eligible - detached, kitchens - detached,
+                              {r: area for r, area in room_m2.items() if r not in detached},
+                              labels, wall_mask, openings, scale, words_by_room, floor_captions)
+    groups = attach_private_rooms(groups, private, np.where(barriers, -1, faces), partitions, scale)
+    groups = attach_line_split(groups, eligible - private, faces, scale)
     apartments, owner = _apartments(groups, geometry, labels, words, words_by_room, kitchens, scale, locale)
-    warnings = []
-    if not words:
-        warnings.append("warn_no_ocr")
-    elif eligible and len(eligible & words_by_room.keys()) < len(eligible - words_by_room.keys()):
-        warnings.append("warn_few_labels")
-    if not apartments:
-        warnings.append("warn_no_apartments")
-    if scale.source == "assumed":
-        warnings.append("warn_scale_assumed")
-    return apartments, owner, [msg(locale, key) for key in warnings]
-
+    return apartments, owner, group_warnings(apartments, eligible, words, words_by_room, scale, locale)
 
 def _excluded_caption(tokens, floor_captions):
     if floor_captions:
         return (any(is_shared_landing(word) or is_outdoor(word) for word in tokens)
                 and not any(map(is_private, tokens)))
     return any(is_common(word) or is_outdoor(word) for word in tokens)
-
 
 def _eligible_groups(graph, eligible, kitchens, areas, labels, walls, openings, scale,
                      words_by_room, floor_captions):
@@ -236,7 +239,6 @@ def _eligible_groups(graph, eligible, kitchens, areas, labels, walls, openings, 
             groups = refine_groups(groups, areas, labels, graph, scale)
     return [g for g in groups if sum(areas[r] for r in g[0]) >= minimum
             or (openings is not None and kitchens.intersection(g[0]))]
-
 
 
 def mixed_outdoor_rooms(rooms: RoomMap, words: list[Word]) -> np.ndarray:
