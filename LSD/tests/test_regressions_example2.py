@@ -121,3 +121,14 @@ def test_full_resolution_ocr_keeps_the_old_scan_out_of_caption_mode():
     no_kitchen = msg("en", "note_no_kitchen")
     assert sum(no_kitchen in a.notes for a in res.apartments) <= 12, \
         "German OCR should recognise kitchens in the main block"
+
+
+# Section 7, flat A4: top-left corner of Zimmer 1 under the window (T15); white up to d9fda9b.
+A4_CORNER = [(1758, 1812), (1762, 1830)]
+
+
+@pytest.mark.parametrize("xy", A4_CORNER)
+def test_a4_room_corner_under_window_filled(run, xy):
+    _, res = run
+    x, y = xy
+    assert (res.owner[y - 2:y + 3, x - 2:x + 3] >= 0).all(), f"A4 corner at {xy} not filled"
