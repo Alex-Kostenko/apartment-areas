@@ -4,7 +4,7 @@ import { useState } from "react";
 import { fmt } from "@/lib/i18n/locales";
 import type { PlanResult } from "@/lib/types";
 import type { WithText } from "../types";
-import ApartmentsTable from "./ApartmentsTable";
+import ImageViewer from "./ImageViewer";
 
 interface PlanBlockProps extends WithText {
   plan: PlanResult;
@@ -35,11 +35,6 @@ export default function PlanBlock({ plan, multi, text }: PlanBlockProps) {
           </>
         )}
       </p>
-      {plan.warnings.map((w, i) => (
-        <p key={i} className="warn">
-          ⚠ {w}
-        </p>
-      ))}
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img className="colored" src={src} alt={text.coloredAlt} onClick={() => setOpen(true)} />
       <div className="row">
@@ -48,14 +43,8 @@ export default function PlanBlock({ plan, multi, text }: PlanBlockProps) {
         </a>
         <span className="muted">{text.zoomHint}</span>
       </div>
-      {open && (
-        <div className="lightbox" onClick={() => setOpen(false)}>
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={src} alt={text.coloredAlt} />
-        </div>
-      )}
-      {plan.apartments.length > 0 && <ApartmentsTable plan={plan} text={text} />}
-      {plan.excluded.length > 0 && (
+      {open && <ImageViewer src={src} alt={text.coloredAlt} onClose={() => setOpen(false)} text={text} />}
+      {plan.engine !== "ts" && plan.excluded.length > 0 && (
         <details className="excl">
           <summary>{fmt(text.excluded, { n: plan.excluded.length })}</summary>
           <ul>
