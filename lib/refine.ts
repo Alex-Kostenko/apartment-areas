@@ -329,23 +329,34 @@ function squareCorners(
 /** Замкнені прямокутні секції меблів знаходимо за тонкими лініями оригіналу. */
 function rectangularFixtures(
   ink: Uint8Array, kept: Uint8Array, foreign: Uint8Array, c: Crop, px: (m: number) => number,
-): Uint8Array {
+): { fixture: Uint8Array; outlines: Uint8Array } {
   const lab = label(close(ink, c.w, c.h, px(0.04)), c.w, c.h, 0);
   const covered = new Uint32Array(lab.count + 1);
   for (let p = 0; p < kept.length; p++) if (kept[p]) covered[lab.labels[p]]++;
   const fixture = new Uint8Array(kept.length);
+  const outlines = new Uint8Array(kept.length);
+  const rim = px(0.17);
   for (let id = 1; id <= lab.count; id++) {
     const [x0, y0, x1, y1] = lab.boxes[id];
     const width = x1 - x0 + 1, height = y1 - y0 + 1;
-    if (Math.min(width, height) < px(0.25) || Math.max(width, height) > px(1.25) ||
-        lab.areas[id] < 0.7 * width * height || covered[id] < 0.35 * lab.areas[id]) continue;
+    const shorter = Math.min(width, height), longer = Math.max(width, height);
+    const longFixture = longer > px(1.25);
+    if (shorter < px(0.25) || longer > px(1.55) || lab.areas[id] < 0.7 * width * height ||
+        covered[id] < (longFixture ? 0.85 : 0.35) * lab.areas[id]) continue;
+    if (longFixture && (shorter < px(0.45) || longer > 2.4 * shorter)) continue;
     let clear = true;
     for (let y = y0; y <= y1 && clear; y++)
       for (let x = x0; x <= x1; x++) if (foreign[y * c.w + x]) { clear = false; break; }
     if (!clear) continue;
     for (let y = y0; y <= y1; y++) fixture.fill(1, y * c.w + x0, y * c.w + x1 + 1);
+    if (longFixture) {
+      // Long cabinets can have a stepped outline just outside their enclosed body.
+      for (let y = Math.max(0, y0 - rim); y <= Math.min(c.h - 1, y1 + rim); y++) {
+        outlines.fill(1, y * c.w + Math.max(0, x0 - rim), y * c.w + Math.min(c.w, x1 + rim + 1));
+      }
+    }
   }
-  return fixture;
+  return { fixture, outlines };
 }
 
 /** Відновлює замкнену секцію меблів, яка частково потрапила до грубої маски вулиці. */
@@ -570,6 +581,121 @@ function pairBands(
   return out;
 }
 
+/** Віконна рама: дві зовнішні лінії, бічні одвірки та паралельні рейки всередині. */
+export function windowBands(
+  ink: Uint8Array, kept: Uint8Array, _foreign: Uint8Array, c: Crop, px: (m: number) => number,
+): Uint8Array {
+  const result = new Uint8Array(ink.length);
+  const minWidth = px(1.55), maxWidth = px(2.7);
+  const minDepth = px(0.27), maxDepth = px(0.54), floorReach = px(0.22), jambReach = px(0.10);
+  for (const horizontal of [true, false]) {
+    const w = horizontal ? c.w : c.h, h = horizontal ? c.h : c.w;
+    const at = (x: number, y: number) => horizontal ? y * c.w + x : x * c.w + y;
+    const rails = bridgeInkRuns(ink, c, horizontal, px(0.14));
+    const prefix = new Uint16Array((w + 1) * h), rawPrefix = new Uint16Array(prefix.length);
+    const pitch = w + 1;
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      prefix[y * pitch + x + 1] = prefix[y * pitch + x] + rails[at(x, y)];
+      rawPrefix[y * pitch + x + 1] = rawPrefix[y * pitch + x] + ink[at(x, y)];
+    }
+    const coverage = (rows: Uint16Array, left: number, right: number, y: number) =>
+      (rows[y * pitch + right + 1] - rows[y * pitch + left]) / (right - left + 1);
+    for (let y = 0; y < h; y++) {
+      let x = 0;
+      while (x < w) {
+        if (!rails[at(x, y)]) { x++; continue; }
+        const left = x;
+        while (x < w && rails[at(x, y)]) x++;
+        const right = x - 1, width = x - left;
+        if (width < minWidth || width > maxWidth || coverage(rawPrefix, left, right, y) < 0.7) continue;
+        const inset = Math.round(width * 0.18), innerLeft = left + inset, innerRight = right - inset;
+        // Both outer rails must reach both jambs. A short cabinet edge can look
+        // like a second rail when most of its ink is clustered at just one end.
+        const endSpan = Math.round(width / 3);
+        const reachesBothJambs = (yy: number) =>
+          coverage(rawPrefix, left, left + endSpan - 1, yy) >= 0.35 &&
+          coverage(rawPrefix, right - endSpan + 1, right, yy) >= 0.35;
+        if (!reachesBothJambs(y)) continue;
+        for (const step of [-1, 1]) {
+          for (let depth = minDepth; depth <= maxDepth; depth++) {
+            const end = y + step * depth;
+            if (end < 0 || end >= h || coverage(prefix, left, right, end) < 0.75 ||
+                coverage(rawPrefix, left, right, end) < 0.58 || !reachesBothJambs(end)) continue;
+            const top = Math.min(y, end), bottom = Math.max(y, end);
+            let tracks = 0, active = false;
+            for (let yy = top + 1; yy < bottom; yy++) {
+              const rail = coverage(prefix, innerLeft, innerRight, yy) >= 0.61 &&
+                           coverage(rawPrefix, innerLeft, innerRight, yy) >= 0.47;
+              if (rail && !active) tracks++;
+              active = rail;
+            }
+            if (tracks < 3) continue;
+            const jamb = (edge: number) => {
+              let support = 0, best = edge;
+              for (let xx = Math.max(0, edge - jambReach); xx <= Math.min(w - 1, edge + jambReach); xx++) {
+                let hits = 0;
+                for (let yy = top; yy <= bottom; yy++) hits += ink[at(xx, yy)];
+                if (hits > support) { support = hits; best = xx; }
+              }
+              return { best, support: support / (depth + 1) };
+            };
+            const l = jamb(left), r = jamb(right);
+            if (l.support < 0.65 || r.support < 0.65) continue;
+            let floor = 0;
+            for (let x = innerLeft; x <= innerRight; x++) {
+              for (let d = 1; d <= floorReach; d++) {
+                if ((top >= d && kept[at(x, top - d)]) || (bottom + d < h && kept[at(x, bottom + d)])) {
+                  floor++; break;
+                }
+              }
+            }
+            if (floor < (innerRight - innerLeft + 1) * 0.66) continue;
+            const strokeNear = (x: number, y: number) => {
+              for (let dx = -px(0.04); dx <= px(0.04); dx++)
+                if (x + dx >= 0 && x + dx < w && ink[at(x + dx, y)]) return true;
+              return false;
+            };
+            // A weak outer sill can sit beyond the last well-read rail. Extend only while
+            // both jambs continue and the scan confirms another cross-stroke.
+            const edge = (start: number, delta: number) => {
+              let last = start;
+              for (let d = 1; d <= px(0.13); d++) {
+                const yy = start + delta * d;
+                if (yy < 0 || yy >= h || !strokeNear(l.best, yy) || !strokeNear(r.best, yy)) break;
+                if (coverage(prefix, l.best, r.best, yy) >= 0.82 &&
+                    coverage(rawPrefix, l.best, r.best, yy) >= 0.6) last = yy;
+              }
+              return last;
+            };
+            const outerTop = edge(top, -1), outerBottom = edge(bottom, 1);
+            // In a cabinet run the two long outlines continue together past a divider.
+            // A window can meet a continuous wall edge, but its two rails end at the jamb.
+            const railContinues = (x: number, y: number, direction: number) => {
+              const start = px(0.055), end = px(0.49), tolerance = px(0.055);
+              let hits = 0;
+              for (let d = start; d <= end; d++) {
+                const xx = x + d * direction;
+                if (xx < 0 || xx >= w) break;
+                for (let dy = -tolerance; dy <= tolerance; dy++) {
+                  const yy = y + dy;
+                  if (yy >= 0 && yy < h && ink[at(xx, yy)]) { hits++; break; }
+                }
+              }
+              return hits >= (end - start + 1) * 0.8;
+            };
+            if ((railContinues(l.best, outerTop, -1) && railContinues(l.best, outerBottom, -1)) ||
+                (railContinues(r.best, outerTop, 1) && railContinues(r.best, outerBottom, 1))) continue;
+            for (let yy = outerTop; yy <= outerBottom; yy++) {
+              for (let xx = l.best; xx <= r.best; xx++) result[at(xx, yy)] = 1;
+            }
+          }
+        }
+      }
+    }
+  }
+  return result;
+}
+
 /** Парні комірки біля великої ніші. Обидві належать підлозі з боку квартири. */
 export function pairedBays(
   ink: Uint8Array, kept: Uint8Array, blocked: Uint8Array, c: Crop, px: (m: number) => number,
@@ -648,6 +774,74 @@ export function pairedBays(
   return result;
 }
 
+/** Видовжена секція меблів біля коротшої комірки уздовж стіни. */
+export function elongatedBayInteriors(
+  ink: Uint8Array, kept: Uint8Array, foreign: Uint8Array, c: Crop, px: (m: number) => number,
+): Uint8Array {
+  const lab = label(close(ink, c.w, c.h, px(0.06)), c.w, c.h, 0);
+  const result = new Uint8Array(ink.length);
+  const tolerance = px(0.04), reach = px(0.19);
+  const minWidth = px(1.65), maxWidth = px(2.65);
+  for (const transpose of [false, true]) {
+    const w = transpose ? c.h : c.w, h = transpose ? c.w : c.h;
+    const at = (x: number, y: number) => transpose ? x * c.w + y : y * c.w + x;
+    for (let id = 1; id <= lab.count; id++) {
+      const [x0, y0, x1, y1] = lab.boxes[id];
+      const [a, b, z, t] = transpose ? [y0, x0, y1, x1] : [x0, y0, x1, y1];
+      const width = z - a + 1, depth = t - b + 1;
+      if (width < px(0.38) || width > px(0.80) || depth < px(0.25) || depth > px(0.52) ||
+          lab.areas[id] < 0.67 * width * depth || !kept[at((a + z) >> 1, (b + t) >> 1)]) continue;
+      for (const direction of [-1, 1]) for (const side of [-1, 1]) {
+        const near = direction > 0 ? z + 1 : a - 1;
+        const edge = side > 0 ? b - 1 : t + 1;
+        const stroke = (x: number, y: number, across: boolean) => {
+          for (let d = -tolerance; d <= tolerance; d++) {
+            const xx = across ? x + d : x, yy = across ? y : y + d;
+            if (xx >= 0 && xx < w && yy >= 0 && yy < h && ink[at(xx, yy)]) return 1;
+          }
+          return 0;
+        };
+        let best: { far: number; other: number; score: number } | undefined;
+        for (let span = minWidth; span <= maxWidth; span++) {
+          const far = near + direction * span;
+          if (far <= tolerance || far >= w - tolerance - 1) break;
+          for (let d = px(0.23); d <= px(0.39); d++) {
+            const other = edge + side * d;
+            if (Math.min(edge, other) < reach || Math.max(edge, other) >= h - reach) continue;
+            let cap = 0;
+            for (let k = 1; k < d; k++) cap += stroke(far, edge + side * k, true);
+            if (cap < 0.75 * (d - 1)) continue;
+            let upper = 0, lower = 0, inside = 0, floor = 0, reverseFloor = 0, blocked = false;
+            for (let k = 1; k < span; k++) {
+              const x = near + direction * k;
+              upper += stroke(x, edge, false);
+              lower += stroke(x, other, false);
+              const middle = at(x, edge + side * Math.floor(d / 2));
+              if (foreign[middle]) { blocked = true; break; }
+              inside += kept[middle];
+              const beyond = at(x, other + side * reach), behind = at(x, edge - side * reach);
+              floor += kept[beyond] && !foreign[beyond] ? 1 : 0;
+              reverseFloor += kept[behind] && !foreign[behind] ? 1 : 0;
+            }
+            if (blocked || Math.min(upper, lower, inside, floor) < 0.78 * (span - 1) ||
+                reverseFloor > 0.20 * (span - 1)) continue;
+            const score = (upper + lower) / (span - 1) + cap / (d - 1);
+            if (!best || score > best.score) best = { far, other, score };
+          }
+        }
+        if (!best) continue;
+        for (let x = Math.min(near, best.far) + 1; x < Math.max(near, best.far); x++) {
+          for (let y = Math.min(edge, best.other) + 1; y < Math.max(edge, best.other); y++) {
+            const p = at(x, y);
+            if (!ink[p] && kept[p] && !foreign[p]) result[p] = 1;
+          }
+        }
+      }
+    }
+  }
+  return result;
+}
+
 /** Вирівнює локальні контури, зберігаючи ядра кімнат і підписи в початковій системі координат. */
 function deskewMask(
   ink: Uint8Array, kept: Uint8Array, foreign: Uint8Array, c: Crop, px: (m: number) => number, angle: number,
@@ -688,7 +882,8 @@ export function refineOwners(inp: RefineInput): RefineOutput {
   const thr = inkThreshold(lum);
   const owner = new Int16Array(W * H).fill(-1);
   const room = new Int16Array(W * H).fill(-1);
-  const doubleWallOwner = new Int16Array(W * H).fill(-1);
+  const cutWallOwner = new Int16Array(W * H).fill(-1);
+  const bayInterior = new Uint8Array(W * H);
   const segCoarse: number[][] = Array.from({ length: count }, () => []);
 
   const boxes: number[][] = Array.from({ length: count }, () => [gw, gh, -1, -1]);
@@ -817,14 +1012,19 @@ export function refineOwners(inp: RefineInput): RefineOutput {
     for (let p = 0; p < n; p++) if (holes.labels[p] && foreign[p]) holeBad[holes.labels[p]] = 1;
     for (let p = 0; p < n; p++) if (holes.labels[p] && !holeBad[holes.labels[p]]) kept[p] = 1;
     fillFixtureGaps(kept, keptPre, nearForeign, part, c, px(FIXTURE_GAP_M));
-    const fixture = rectangularFixtures(ink, kept, foreign, c, px);
+    const { fixture, outlines } = rectangularFixtures(ink, kept, foreign, c, px);
     const partition = partitionLines(S, ink, part, between, foreign, c, px);
     const pairs = pairAngle
       ? deskewMask(ink, kept, foreign, c, px, pairAngle, doubleLineWalls)
       : doubleLineWalls(ink, kept, foreign, c, px);
+    const elongatedBays = new Uint8Array(n);
     for (const angle of wingAngles) {
       const diagonal = deskewMask(ink, kept, foreign, c, px, angle, doubleLineWalls);
-      for (let p = 0; p < n; p++) if (diagonal[p]) pairs[p] = 1;
+      const interiors = deskewMask(ink, kept, foreign, c, px, angle, elongatedBayInteriors);
+      for (let p = 0; p < n; p++) {
+        if (diagonal[p]) pairs[p] = 1;
+        if (interiors[p]) elongatedBays[p] = 1;
+      }
     }
     for (let p = 0; p < n; p++) if (pairs[p]) partition[p] = 1;
     // Груба маска сходової клітки може накривати край цих замкнених комірок.
@@ -835,6 +1035,9 @@ export function refineOwners(inp: RefineInput): RefineOutput {
     const cornerFixtures = exterior.some(Boolean)
       ? recoverCornerFixtures(ink, kept, exterior, foreign, c, px)
       : undefined;
+    const windows = pairAngle
+      ? deskewMask(ink, kept, new Uint8Array(n), c, px, pairAngle, windowBands)
+      : windowBands(ink, kept, foreign, c, px);
     const wallPixels: number[] = [];
     const dKeep = edtSq(kept, c.w, c.h);
     const out2 = px(OUTSET_M) ** 2;
@@ -847,10 +1050,12 @@ export function refineOwners(inp: RefineInput): RefineOutput {
       for (let x = 0; x < c.w; x++) {
         const p = y * c.w + x;
         const q = (y0 + y) * W + x0 + x;
-        if (pairs[p] && doubleWallOwner[q] < 0) doubleWallOwner[q] = i;
-        if ((kept[p] || fixture[p] || bays[p] || cornerFixtures?.[p]) && owner[q] < 0) {
+        if ((pairs[p] || windows[p]) && cutWallOwner[q] < 0) cutWallOwner[q] = i;
+        const cabinetOutline = outlines[p] && !foreign[p] && (own[p] || between[p]);
+        if ((kept[p] || fixture[p] || bays[p] || cornerFixtures?.[p] || cabinetOutline) && owner[q] < 0) {
           owner[q] = i;
-          if (partition[p] && (!bays[p] || pairs[p])) wallPixels.push(q);
+          if (elongatedBays[p] && !windows[p] && !pairs[p]) bayInterior[q] = 1;
+          if (windows[p] || pairs[p] || (partition[p] && !bays[p] && !cabinetOutline)) wallPixels.push(q);
         }
       }
     // Топологія кімнат задана ядрами. Стіни виключаємо після поділу, щоб малі розриви не створювали нових кімнат.
@@ -860,7 +1065,7 @@ export function refineOwners(inp: RefineInput): RefineOutput {
       room[q] = -1;
     }
   }
-  return { owner, room, doubleWallOwner, segCoarse };
+  return { owner, room, cutWallOwner, bayInterior, segCoarse };
 }
 
 export interface RefineOutput {
@@ -868,8 +1073,10 @@ export interface RefineOutput {
   owner: Int16Array;
   /** індекс кімнати-сегмента всередині квартири, -1 = ніхто */
   room: Int16Array;
-  /** Квартира, якій належить подвійна перегородка, або -1. */
-  doubleWallOwner: Int16Array;
+  /** Квартира, для якої підтверджено перегородку або віконну раму, або -1. */
+  cutWallOwner: Int16Array;
+  /** Підтверджені внутрішні пікселі меблів для злиття з повернутими блоками. */
+  bayInterior: Uint8Array;
   /** для кожної квартири й сегмента: індекс найбільш перекритої «грубої» кімнати (звідси підписи), -1 = немає */
   segCoarse: number[][];
 }

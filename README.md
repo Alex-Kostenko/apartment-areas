@@ -6,6 +6,8 @@
 
 ## Запуск
 
+Setup on a clean machine (Python LSD analyzer): [docs/SETUP.md](docs/SETUP.md).
+
 ```bash
 npm install
 npm run dev            # http://localhost:3000
@@ -29,6 +31,20 @@ npm run analyze -- samples/example1_input.pdf \
 
 API: `curl -F file=@plan.pdf -F locale=en -F regions='[{"x":0.45,"y":0.05,"w":0.4,"h":0.42}]' localhost:3000/api/analyze`
 (без `locale` мова береться з `Accept-Language`).
+
+## Два аналізатори: TypeScript і Python (LSD)
+
+У кроці «Параметри» перемикач **Аналізатор** обирає, хто рахує план:
+
+* **TypeScript (вбудований)** — `lib/analyze.ts`, працює всередині Next.js без додаткових процесів;
+* **Python (LSD / Хаф)** — бекенд із теки `LSD/` (пошук відрізків LSD, пари паралельних ліній, морфологія за кутами стін).
+  Його треба запустити окремо: `npm run lsd` (FastAPI на `127.0.0.1:8765`; потрібне `.venv` з `LSD/requirements.txt`;
+  німецька модель OCR — один раз `npm run lsd:setup`).
+  Адресу можна змінити змінною середовища `LSD_API_URL` (лише на сервері). Server action шле файл у `POST /analyze`
+  окремо для кожної області й зводить відповідь до того самого `PlanResult` (`lib/python/`). Додаткові слова спільних зон
+  Python-бекенд поки не враховує; список кімнат квартири він не віддає — у таблиці лише їх кількість.
+
+Той самий вибір доступний в API: поле `engine=python` (типово `ts`).
 
 ## Мови та RTL
 

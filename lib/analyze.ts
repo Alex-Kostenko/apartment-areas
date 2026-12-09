@@ -129,7 +129,8 @@ interface FrameOut {
   owner: Int16Array;
   /** індекс кімнати (позиція в ApartmentResult.rooms; після останньої — приєднані комірки) на піксель кадру */
   room: Int16Array;
-  doubleWallOwner: Int16Array;
+  cutWallOwner: Int16Array;
+  bayInterior: Uint8Array;
   /** сегменти кімнат кожної квартири -> індекс «грубої» кімнати (підписи), -1 = немає */
   segCoarse: number[][];
   apts: FrameApt[];
@@ -897,7 +898,7 @@ async function analyzeFrame(geo: RgbImage, disp: RgbImage, opts: AnalyzeOptions,
 
 
   const apartments: FrameApt[] = results.map((r, i) => ({ result: r, cx: apts[i].cx, cy: apts[i].cy, labelGx: labelGeo[i][0], labelGy: labelGeo[i][1] }));
-  return { w, h, dw: disp.width, dh: disp.height, owner: refined, room: refinedAll.room, doubleWallOwner: refinedAll.doubleWallOwner, segCoarse: refinedAll.segCoarse, apts: apartments, excluded, warnings, printedAreaCheck, walls, stairZones };
+  return { w, h, dw: disp.width, dh: disp.height, owner: refined, room: refinedAll.room, cutWallOwner: refinedAll.cutWallOwner, bayInterior: refinedAll.bayInterior, segCoarse: refinedAll.segCoarse, apts: apartments, excluded, warnings, printedAreaCheck, walls, stairZones };
 }
 
 interface FrameRun {
@@ -1043,7 +1044,7 @@ export async function analyzeRegion(
         const U = Math.floor(u * kF), V = Math.floor(v * kF);
         if (u < 0 || v < 0 || U >= r.out.dw || V >= r.out.dh) continue;
         const source = V * r.out.dw + U, target = y * W + x;
-        const wall = r.out.doubleWallOwner[source];
+        const wall = r.out.cutWallOwner[source];
         if (wall >= 0 && runMap[ri][wall] >= 0) rotatedWalls[target] = 1;
         const lo = r.out.owner[source];
         if (lo >= 0 && runMap[ri][lo] >= 0) {
@@ -1052,9 +1053,10 @@ export async function analyzeRegion(
         }
       }
   });
-  // Порожня смуга перегородки з повернутого кадру має пріоритет над заливкою основного кадру.
+  // Порожня смуга стіни з повернутого кадру має пріоритет над заливкою основного кадру.
   for (let p = 0; p < rotatedWalls.length; p++) {
-    if (rotatedWalls[p]) {
+    if (rotatedWalls[p] && !(main.bayInterior[p] && main.owner[p] >= 0 &&
+        finalOwner[p] === mainMap[main.owner[p]])) {
       finalOwner[p] = -1;
       finalRoom[p] = -1;
     }

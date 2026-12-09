@@ -7,7 +7,9 @@
     "build": "next build",
     "start": "next start",
     "test": "node --import tsx --test tests/*.test.ts",
-    "analyze": "tsx scripts/analyze.ts"
+    "analyze": "tsx scripts/analyze.ts",
+    "lsd:setup": "cd LSD && ../.venv/bin/python scripts/setup_tessdata.py",
+    "lsd": "cd LSD && ../.venv/bin/python -m uvicorn lsd_plan.service:app --host 127.0.0.1 --port 8765"
   },
   "keywords": [],
   "author": "",

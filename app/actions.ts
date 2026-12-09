@@ -1,9 +1,11 @@
 "use server";
 
 import { analyzeRegion } from "@/lib/analyze";
+import { parseEngine } from "@/lib/engine";
 import { openSource } from "@/lib/imageio";
 import { DEFAULT_LOCALE, hasLocale, type Locale } from "@/lib/i18n/locales";
-import { ui } from "@/lib/i18n/ui";
+import { getUi, ui } from "@/lib/i18n/ui";
+import { analyzeRegionPython, PythonBackendError } from "@/lib/python/client";
 import { DEFAULT_OPTIONS, type AnalyzeOptions, type PlanResult, type Region } from "@/lib/types";
 
 const MAX_MB = 50;
@@ -90,14 +92,31 @@ export async function analyzeAction(formData: FormData): Promise<AnalyzeResponse
       /* ignored: the whole sheet is analysed */
     }
 
-    const src = await openSource(Buffer.from(await file.arrayBuffer()), file.name);
     const list: (Region | null)[] = regions.length ? regions : [null];
+    const prefix = (i: number) => (list.length > 1 ? `P${i + 1}-` : "");
     const plans: PlanResult[] = [];
-    for (let i = 0; i < list.length; i++) {
-      plans.push(await analyzeRegion(src, list[i], i + 1, opts, list.length > 1 ? `P${i + 1}-` : ""));
+    if (parseEngine(formData.get("engine")) === "python") {
+      const scaleText = getUi(locale).scalePython;
+      for (let i = 0; i < list.length; i++) {
+        plans.push(await analyzeRegionPython(file, file.name, list[i], i + 1, opts, prefix(i), scaleText));
+      }
+    } else {
+      const src = await openSource(Buffer.from(await file.arrayBuffer()), file.name);
+      for (let i = 0; i < list.length; i++) {
+        plans.push({ ...(await analyzeRegion(src, list[i], i + 1, opts, prefix(i))), engine: "ts" });
+      }
     }
     return { ok: true, fileName: file.name, plans, seconds: (Date.now() - t0) / 1000 };
   } catch (e) {
-    return { ok: false, error: ui(locale, "errAnalyze", { msg: (e as Error).message }) };
+    return { ok: false, error: analyzeError(locale, e) };
   }
+}
+
+/** Localised message for a failed analysis; Python backend failures get their own hints. */
+function analyzeError(locale: Locale, e: unknown): string {
+  const msg = e instanceof Error ? e.message : String(e);
+  if (!(e instanceof PythonBackendError)) return ui(locale, "errAnalyze", { msg });
+  if (e.kind === "down") return ui(locale, "errPythonDown", { msg: e.detail });
+  if (e.kind === "busy") return ui(locale, "errPythonBusy");
+  return ui(locale, "errPythonFailed", { msg: e.detail });
 }

@@ -34,7 +34,7 @@ export default function ApartmentsTable({ plan, text }: ApartmentsTableProps) {
             <td>
               <details>
                 <summary>
-                  {fmt(text.roomsCount, { n: a.rooms.length })}
+                  {fmt(text.roomsCount, { n: a.roomCount ?? a.rooms.length })}
                   {a.notes.length ? ` · ${fmt(text.notesCount, { n: a.notes.length })}` : ""}
                 </summary>
                 <ul>
@@ -46,6 +46,11 @@ export default function ApartmentsTable({ plan, text }: ApartmentsTableProps) {
                       )}
                     </li>
                   ))}
+                  {a.unassignedAreaM2 != null && a.unassignedAreaM2 >= 0.05 && (
+                    <li className="muted">
+                      {text.unassignedArea} · {fmt(text.areaSqm, { n: a.unassignedAreaM2.toFixed(1) })}
+                    </li>
+                  )}
                   {a.notes.map((n, i) => (
                     <li key={"n" + i} className="muted">
                       {n}
