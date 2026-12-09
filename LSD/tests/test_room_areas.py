@@ -65,3 +65,17 @@ def test_a2_balcony_is_excluded_from_indoor_area(service_run):
     assert (result.owner[balcony] == -1).all()
     assert (result.owner[room] == apt_index).all()
     assert apartment.area_m2 < 90
+
+
+@pytest.mark.parametrize(("balcony", "indoor"), (
+    ((8259, 1583), (8150, 1450)),  # A14
+    ((8458, 1382), (8390, 1320)),  # A15
+), ids=("A14", "A15"))
+def test_east_balconies_with_railing_cavity_stay_uncolored(service_run, balcony, indoor):
+    plan, result = service_run
+
+    def patch(x, y):
+        return np.s_[y - 2:y + 3, x - 2:x + 3]
+
+    assert (result.owner[patch(*balcony)] == -1).all()
+    assert (result.owner[patch(*indoor)] >= 0).all()

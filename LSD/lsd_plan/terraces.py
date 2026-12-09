@@ -32,9 +32,36 @@ def _rays(labels: np.ndarray, ink: np.ndarray, scale: Scale, count: int, *, obli
         # opposite side spans a wider gap and has substantial ink in that gap.
         light = (neighbors < 0) & (widths <= scale.px(0.33)) & (thickness <= scale.px(0.13)) & (runs <= 3)
         solid = (neighbors > 0) & (widths >= scale.px(0.30)) & (thickness >= scale.px(0.07)) & (runs >= 2)
+        light |= _railing_cavity(rows, cols, values, ink, scale, np.flatnonzero(crossing), steps) \
+            & (rooms == 1) & (neighbors > 0)
     light_rooms = _count_rays(rooms[light], lines[light], labels.shape[0], count)
     solid_rooms = _count_rays(rooms[solid], lines[solid], labels.shape[0], count)
     return light_rooms, solid_rooms
+
+
+def _railing_cavity(rows: np.ndarray, cols: np.ndarray, values: np.ndarray, ink: np.ndarray,
+                    scale: Scale, start: np.ndarray, steps: np.ndarray) -> np.ndarray:
+    """Rays whose candidate room reaches exterior through one thin foreign strip.
+
+    A narrow room squeezed into a railing cavity splits the railing from the
+    balcony. The strip is accepted only when exterior follows within a short
+    span, the candidate does not reappear, and ink stays railing-like.
+    """
+    exterior = np.flatnonzero(values < 0)
+    own = np.flatnonzero(values == 1)
+    if not len(exterior) or not len(own) or not len(start):
+        return np.zeros(len(start), dtype=bool)
+    first = np.searchsorted(exterior, start, side="right")
+    end = exterior[np.minimum(first, len(exterior) - 1)]
+    after = np.searchsorted(own, start, side="right")
+    next_own = np.where(after < len(own), own[np.minimum(after, len(own) - 1)], len(values))
+    span = cols[end] - cols[start]
+    valid = ((first < len(exterior)) & (rows[end] == rows[start]) & (end > start)
+             & (span <= scale.px(0.40)) & (end - start - 1 <= scale.px(0.22)) & (next_own > end))
+    columns = np.minimum(cols[start][:, None] + steps, ink.shape[1] - 1)
+    strokes = (ink[rows[start][:, None], columns] != 0) & (steps < span[:, None])
+    runs = np.count_nonzero(np.diff(strokes, axis=1, prepend=False) & strokes, axis=1)
+    return valid & (strokes.sum(axis=1) <= scale.px(0.20)) & (runs <= 5)
 
 
 def _count_rays(rooms: np.ndarray, lines: np.ndarray, height: int, count: int) -> np.ndarray:
