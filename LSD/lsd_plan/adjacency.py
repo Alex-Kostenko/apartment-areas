@@ -4,7 +4,8 @@ from __future__ import annotations
 import cv2
 import numpy as np
 
-from .config import (BOUNDARY_MIN_LEN_M, DOOR_ARC_TOL_M, DOOR_JAMB_SUPPORT_M, DOOR_RADIUS_M,
+from .config import (BOUNDARY_MIN_LEN_M, DOOR_JAMB_COLLINEAR_TOL_M, DOOR_JAMB_MIN_SUPPORT_SHARE,
+                     DOOR_JAMB_PARALLEL_M, DOOR_JAMB_SUPPORT_M, DOOR_RADIUS_M,
                      OPENING_CONTACT_CORE_M, OPENING_MAX_M, OPENING_ROOM_TOUCH_M,
                      PARTY_OPENING_MIN_CONTACT_RATIO, SPLIT_LINE_MAX_M)
 from .grouping import room_boundaries
@@ -58,7 +59,7 @@ def internal_passage_mask(rooms, openings, walls, stairs, scale, apartments):
                   for room in apartment.room_ids}
     labels = np.where(rooms.exterior, 0, rooms.labels)
     physical = ((walls != 0) & (openings == 0)).astype(np.uint8)
-    tolerance = scale.px(DOOR_ARC_TOL_M)
+    tolerance = scale.px(DOOR_JAMB_COLLINEAR_TOL_M)
     jambs = cv2.dilate(physical, cv2.getStructuringElement(
         cv2.MORPH_ELLIPSE, (2 * tolerance + 1,) * 2))
     for area, bridge, reached, contacts in _opening_contacts(labels, openings, walls, scale):
@@ -73,7 +74,7 @@ def internal_passage_mask(rooms, openings, walls, stairs, scale, apartments):
 
 
 def _has_jambs(bridge, area, jambs, scale):
-    """Require wall support beyond both ends along the opening axis."""
+    """Require collinear wall support (>= 80% of the span) beyond both ends along the opening axis."""
     points = np.column_stack(np.nonzero(bridge)).astype(np.float64)
     if len(points) < 2:
         return False
@@ -85,13 +86,23 @@ def _has_jambs(bridge, area, jambs, scale):
         return False
     center = points.mean(axis=0) + [area[0].start, area[1].start]
     support = scale.px(DOOR_JAMB_SUPPORT_M)
-    for end, direction in ((along.min(), -1), (along.max(), 1)):
-        offsets = end + direction * np.arange(support, 2 * support + 1)
-        y, x = np.rint(center + offsets[:, None] * axis).astype(int).T
+    normal = np.array([-axis[1], axis[0]])
+    parallel = scale.px(DOOR_JAMB_PARALLEL_M)
+    return all(
+        _end_supported(jambs, center, axis, normal, end + direction * np.arange(support, 3 * support + 1),
+                       parallel)
+        for end, direction in ((along.min(), -1), (along.max(), 1))
+    )
+
+
+def _end_supported(jambs, center, axis, normal, offsets, parallel):
+    """True when one single parallel line has enough wall support; lines are never merged."""
+    for shift in range(-parallel, parallel + 1):
+        y, x = np.rint(center + offsets[:, None] * axis + shift * normal).astype(int).T
         valid = (y >= 0) & (y < jambs.shape[0]) & (x >= 0) & (x < jambs.shape[1])
-        if np.count_nonzero(jambs[y[valid], x[valid]]) < len(offsets) / 2:
-            return False
-    return True
+        if np.count_nonzero(jambs[y[valid], x[valid]]) >= DOOR_JAMB_MIN_SUPPORT_SHARE * len(offsets):
+            return True
+    return False
 
 
 def _opening_contacts(labels, openings, walls, scale):

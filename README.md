@@ -4,6 +4,25 @@ A **Next.js (App Router) + Server Actions + TypeScript** site. Upload a plan (PD
 need with the mouse, and get a coloured plan (each apartment in its own colour, with a unique ID) and a table of areas
 in m². The same code is available from the command line and as `POST /api/analyze`.
 
+## Demo and example results
+
+Screen recordings of the site (MP4, about 2558×1440), in [results/](results/):
+
+| Video | Length | Shows |
+|---|---|---|
+| [example_1_demo.mp4](results/example_1_demo.mp4) | 1:19 | Analysis of `samples/example1_input.pdf` |
+| [example_2_demo.mp4](results/example_2_demo.mp4) | 1:29 | Analysis of `samples/example2_input.pdf` |
+| [custom_areas_demo.mp4](results/custom_areas_demo.mp4) | 0:30 | Selecting custom regions on a sheet |
+
+Coloured plans produced by each analyzer (full-resolution PNG, large files):
+
+| Sample | Python (LSD) | TypeScript |
+|---|---|---|
+| Example 1 | [example_1_result_python.png](results/example_1_result_python.png) | [example_1_result_ts.png](results/example_1_result_ts.png) |
+| Example 2 | [example_2_result_python.png](results/example_2_result_python.png) | [example_2_result_ts.png](results/example_2_result_ts.png) |
+
+The reference plans to compare against are `samples/example1_reference.png` and `samples/example2_reference.pdf`.
+
 ## Run
 
 Setup on a clean machine (Python LSD analyzer): [docs/SETUP.md](docs/SETUP.md).

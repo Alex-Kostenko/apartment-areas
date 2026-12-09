@@ -30,6 +30,7 @@ from .residential_sheet import (
 )
 from .repeat_stage import PlanParts, render_final
 from .room_areas import measure_rooms
+from .room_label_box import shift_label_boxes
 from .rooms import find_rooms, restore_swing_split_rooms
 from .segments import detect_segments
 from .stairs import stair_masks
@@ -79,7 +80,7 @@ def _analyze_residential_sheet(plan: PlanImage, options: AnalyzeOptions,
                                                                  suppress_inferred=True))
         owner[tile] = np.where(part.owner >= 0, part.owner + len(apartments), -1)
         walls[tile], overlay[tile] = part.walls, part.overlay_mask
-        apartments.extend(part.apartments)
+        apartments.extend(shift_label_boxes(list(part.apartments), tile[1].start or 0, tile[0].start or 0))
         warnings.extend(part.warnings)
         details.append({"floor": prefix, "apartments": len(part.apartments), **part.extra["ocr"]})
     # One consensus over every panel, one render: panels never decide repeats alone.

@@ -66,6 +66,8 @@ class RoomArea:
     source: str = "measured"          # "measured" | "printed" | "layout" (T27 repeat consensus)
     measured_m2: float | None = None
     weight: float = 1.0
+    # Render-only: (x0, y0, x1, y1), end-exclusive, absolute analysis-image pixels, inside the room.
+    label_box: tuple[int, int, int, int] | None = field(default=None, compare=False, repr=False)
 
 
 @dataclass(frozen=True)

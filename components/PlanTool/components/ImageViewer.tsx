@@ -17,7 +17,7 @@ interface View {
 
 const STEP_PCT = 10; // +/− buttons change the zoom by this many percentage points
 const MIN_PCT = 10;
-const MAX_PCT = 200; // 100% = image fitted to the screen
+const MAX_PCT = 250; // 100% = image fitted to the screen
 
 /** Full-screen image viewer: wheel/pinch zooms at the cursor, drag pans, +/− buttons and keys. */
 export default function ImageViewer({ src, alt, onClose, text }: ImageViewerProps) {
