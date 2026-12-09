@@ -89,3 +89,50 @@ def test_internal_passage_mask_keeps_each_bridge_separate(rotate):
     assert not internal_passage_mask(rooms, bridges, walls, stairs, Scale(40), [flat, other]).any()
     exterior[labels == 2] = True
     assert not internal_passage_mask(rooms, bridges, walls, stairs, Scale(40), [flat]).any()
+
+
+def _passage_case(perpendicular_end: bool, rotate: bool):
+    """Bridge x 150..199 in a wall at 70 px/m; right end is a collinear wall or a perpendicular one."""
+    walls = np.zeros((200, 420), dtype=np.uint8)
+    walls[100:105, 0:420 if not perpendicular_end else 215] = 1
+    if perpendicular_end:
+        walls[:, 200:215] = 1  # T-junction: collinear support covers only part of the span
+    bridges = np.zeros_like(walls)
+    bridges[100:105, 150:200] = 1
+    if rotate:
+        walls, bridges = walls.T.copy(), bridges.T.copy()
+    _, labels = cv2.connectedComponents(1 - walls, connectivity=4)
+    rooms = RoomMap(labels, np.zeros_like(walls, dtype=bool), int(labels.max()))
+    flat = Apartment("A1", tuple(range(1, int(labels.max()) + 1)), 50, "high", (0, 0, 0))
+    return rooms, bridges, walls, np.zeros_like(walls), flat
+
+
+@pytest.mark.parametrize("rotate", [False, True])
+def test_true_passage_keeps_collinear_jambs_on_both_ends(rotate):
+    rooms, bridges, walls, stairs, flat = _passage_case(False, rotate)
+    result = internal_passage_mask(rooms, bridges, walls, stairs, Scale(70), [flat])
+    assert np.array_equal(result, bridges)
+
+
+@pytest.mark.parametrize("rotate", [False, True])
+def test_offset_collinear_wall_faces_keep_passage(rotate):
+    """Wall beyond the bridge sits 3 px off the bridge axis: still one parallel line."""
+    walls = np.zeros((200, 420), dtype=np.uint8)
+    walls[100:105, 0:150] = 1
+    walls[103:108, 200:420] = 1
+    bridges = np.zeros_like(walls)
+    bridges[100:105, 150:200] = 1
+    if rotate:
+        walls, bridges = walls.T.copy(), bridges.T.copy()
+    walls = walls | bridges
+    _, labels = cv2.connectedComponents(1 - walls, connectivity=4)
+    rooms = RoomMap(labels, np.zeros_like(walls, dtype=bool), int(labels.max()))
+    flat = Apartment("A1", tuple(range(1, int(labels.max()) + 1)), 50, "high", (0, 0, 0))
+    result = internal_passage_mask(rooms, bridges, walls, np.zeros_like(walls), Scale(70), [flat])
+    assert np.array_equal(result, bridges)
+
+
+@pytest.mark.parametrize("rotate", [False, True])
+def test_perpendicular_wall_crossing_is_not_a_jamb(rotate):
+    rooms, bridges, walls, stairs, flat = _passage_case(True, rotate)
+    assert not internal_passage_mask(rooms, bridges, walls, stairs, Scale(70), [flat]).any()
