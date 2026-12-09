@@ -1,1 +1,1 @@
-"""Аналіз планів поверхів на основі LSD / Hough: пари паралельних відрізків → стіни → кімнати → квартири."""
+"""Floor-plan analysis based on LSD / Hough: pairs of parallel segments → walls → rooms → apartments."""

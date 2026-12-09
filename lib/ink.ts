@@ -28,8 +28,8 @@ function otsu(lum: Uint8Array): number {
 }
 
 /**
- * «Темнота» пікселя: мінімум із каналів. Чорні, сірі й кольорові (червоні/сині) лінії дають малі значення,
- * а блідий папір — високі. Так бачимо й тонкі червоні лінії планів «новобудови».
+ * Pixel darkness: the minimum of the channels. Black, grey and coloured (red/blue) lines give low values,
+ * and pale paper gives high ones. This also catches the thin red lines of new-build plans.
  */
 export function toLum(img: RgbImage): Uint8Array {
   const n = img.width * img.height;
@@ -39,7 +39,7 @@ export function toLum(img: RgbImage): Uint8Array {
   return lum;
 }
 
-/** Рівень паперу: 85-й перцентиль яскравості. */
+/** Paper level: the 85th percentile of brightness. */
 export function paperLevel(lum: Uint8Array): number {
   const hist = new Uint32Array(256);
   for (let i = 0; i < lum.length; i += 7) hist[lum[i]]++;
@@ -53,7 +53,7 @@ export function paperLevel(lum: Uint8Array): number {
   return 255;
 }
 
-/** Поріг «чорнила» (значення «темноти» нижче порога = лінія). Той самий для будь-якої роздільності. */
+/** Ink threshold (darkness below the threshold = line). The same at any resolution. */
 export function inkThreshold(lum: Uint8Array): number {
   const paper = paperLevel(lum);
   return Math.max(100, Math.min(paper - 28, Math.max(110, otsu(lum))));

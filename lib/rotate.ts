@@ -1,6 +1,6 @@
 import type { RgbImage } from "./imageio";
 
-/** Повернутий прямокутник у «геометричних» пікселях основного кадру. angle — напрямок «осі X» кадру (рад, y вниз). */
+/** Rotated rectangle in geometry pixels of the main frame. angle is the direction of the frame's X axis (rad, y down). */
 export interface Rect {
   cx: number;
   cy: number;
@@ -25,7 +25,7 @@ export function inside(r: Rect, x: number, y: number): boolean {
 }
 
 const wrap45 = (a: number) => {
-  // у діапазон (−π/4, π/4]
+  // into the range (−π/4, π/4]
   const q = Math.PI / 2;
   let t = (a + Math.PI / 4) % q;
   if (t < 0) t += q;
@@ -33,15 +33,15 @@ const wrap45 = (a: number) => {
 };
 
 export interface RotatedCluster {
-  /** орієнтація стін mod 90°, рад */
+  /** wall orientation mod 90°, rad */
   psi: number;
-  /** індекси «крайових» пікселів стін, що належать цьому кластеру */
+  /** indices of wall edge pixels belonging to this cluster */
   pts: Int32Array;
 }
 
 /**
- * Шукає ділянки плану, стіни яких повернуті відносно осей аркуша (діагональні крила).
- * Орієнтація оцінюється за градієнтом маски стін у плитках ~8 м методом подвоєних кутів (4θ).
+ * Finds plan areas whose walls are rotated relative to the sheet axes (diagonal wings).
+ * Orientation is estimated from the wall-mask gradient in ~8 m tiles using the doubled-angle method (4θ).
  */
 export function detectRotatedClusters(walls: Uint8Array, w: number, h: number, G: number): RotatedCluster[] {
   const ang = new Float32Array(w * h).fill(99);
@@ -72,7 +72,7 @@ export function detectRotatedClusters(walls: Uint8Array, w: number, h: number, G
     phi[t] = Math.atan2(S[t], C[t]) / 4;
     if (Math.abs(phi[t]) >= (9 * Math.PI) / 180) rot[t] = 1;
   }
-  // групуємо суміжні повернуті плитки зі схожим кутом
+  // group adjacent rotated tiles with a similar angle
   const group = new Int32Array(tw * th).fill(-1);
   const clusters: RotatedCluster[] = [];
   let gid = 0;
@@ -116,7 +116,7 @@ export function detectRotatedClusters(walls: Uint8Array, w: number, h: number, G
   return clusters;
 }
 
-/** Уточнює кут крила за спільною проєкцією довгих стін. Піксельний градієнт дає грубий кут. */
+/** Refines the wing angle from the joint projection of long walls. The pixel gradient gives a coarse angle. */
 export function refineClusterAngle(cluster: RotatedCluster, w: number, h: number): number {
   const { pts, psi } = cluster;
   const radius = Math.ceil(Math.hypot(w, h));
@@ -139,7 +139,7 @@ export function refineClusterAngle(cluster: RotatedCluster, w: number, h: number
   return best;
 }
 
-/** Прямокутник, що охоплює точки кластера в системі координат, повернутій на angle. */
+/** Rectangle enclosing the cluster points in a coordinate system rotated by angle. */
 export function rectFromPoints(pts: Int32Array, w: number, angle: number, marginPx: number): Rect {
   const n = pts.length;
   let ox = 0, oy = 0;
@@ -159,7 +159,7 @@ export function rectFromPoints(pts: Int32Array, w: number, angle: number, margin
   return { cx: ox + um * c - vm * s, cy: oy + um * s + vm * c, w: u1 - u0, h: v1 - v0, angle };
 }
 
-/** Білінійна вибірка RGB. */
+/** Bilinear RGB sampling. */
 function bilinear(img: RgbImage, X: number, Y: number, out: number[]) {
   const x0 = Math.floor(X - 0.5), y0 = Math.floor(Y - 0.5);
   const fx = X - 0.5 - x0, fy = Y - 0.5 - y0;
@@ -173,9 +173,9 @@ function bilinear(img: RgbImage, X: number, Y: number, out: number[]) {
 }
 
 /**
- * Вирівняний кадр: вирізає повернутий прямокутник r з зображення src (src = k пікселів на 1 геометричний піксель).
- * outScale — пікселів вихідного кадру на 1 геометричний піксель; при outScale=1 береться мінімум із 3×3 підвибірок
- * (зберігає тонкі лінії).
+ * Aligned frame: cuts the rotated rectangle r out of image src (src = k pixels per geometry pixel).
+ * outScale is output pixels per geometry pixel; with outScale=1 the minimum of 3×3 subsamples is taken
+ * (preserves thin lines).
  */
 export function sampleFrame(src: RgbImage, k: number, r: Rect, outScale: number): RgbImage {
   const W = Math.max(8, Math.round(r.w * outScale)), H = Math.max(8, Math.round(r.h * outScale));

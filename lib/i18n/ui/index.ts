@@ -7,12 +7,12 @@ const CATALOGS: Record<Locale, UiText> = { en, he, uk };
 
 export type { UiKey, UiText };
 
-/** Тексти інтерфейсу потрібною мовою (простий серіалізований обʼєкт — можна передавати в клієнтські компоненти). */
+/** UI texts in the requested language (a plain serialisable object, safe to pass to client components). */
 export function getUi(locale: Locale): UiText {
   return CATALOGS[locale];
 }
 
-/** Один текст із підстановкою {параметрів}. */
+/** A single text with {parameter} substitution. */
 export function ui(locale: Locale, key: UiKey, params?: Record<string, string | number>): string {
   return fmt(CATALOGS[locale][key], params);
 }

@@ -12,14 +12,14 @@ import type { PlanSource, RgbImage } from "./imageio";
 import { tr, type MsgKey } from "./i18n/msg";
 import type { AnalyzeOptions, ApartmentResult, PlanResult, Region, RoomInfo, ScaleInfo } from "./types";
 
-/** px на метр, у якому працює геометрія (достатньо для стін 10–30 см і дверей ~0.9 м). */
+/** Pixels per metre used for geometry (enough for 10–30 cm walls and ~0.9 m doors). */
 const GEOM_PX_PER_M = 40;
-/** Скільки найбільших повернутих кластерів стін аналізуємо окремо. */
+/** How many of the largest rotated wall clusters are analysed separately. */
 const MAX_ROTATED_CLUSTERS = 4;
-/** px на метр для OCR і для картинки-результату. */
+/** Pixels per metre for OCR and the result image. */
 const OCR_PX_PER_M = 70;
 const MAX_OCR_PIXELS = 26e6;
-/** Вузол, що торкається краю кадру і більший за це, вважаємо «зовнішнім простором». */
+/** A node touching the frame edge and larger than this is treated as exterior space. */
 const OUTSIDE_MIN_M2 = 150;
 
 const PALETTE: [number, number, number][] = [
@@ -37,7 +37,7 @@ const PALETTE: [number, number, number][] = [
   [90, 90, 90],
 ];
 
-/** Словник слів-кімнат, щоб відсіяти OCR-сміття зі штрихувань. */
+/** Room-word vocabulary used to filter OCR garbage from hatching. */
 const ROOM_VOCAB = [
   "ZIMMER", "ESSZIMMER", "WOHNZIMMER", "SCHLAFZIMMER", "KINDERZIMMER", "KUCHE", "BAD", "WC", "DU", "VORPLATZ",
   "STUDIO", "ENTREE", "GARD", "GARDEROBE", "FLUR", "GANG", "DIELE", "WOHNEN", "ESSEN", "REDUIT", "ABSTELLRAUM",
@@ -58,7 +58,7 @@ interface Node {
   id: number;
   areaPx: number;
   touchesBorder: boolean;
-  words: string[]; // нормалізовані слова словника
+  words: string[]; // normalised vocabulary words
   isKitchen: boolean;
   kitchenCount: number;
   isCommonLabel: boolean;
@@ -82,14 +82,14 @@ export function resolveScale(src: PlanSource, opts: AnalyzeOptions): { scale: Sc
     let description = T("scalePdf", { w: src.pageMm.w.toFixed(0), h: src.pageMm.h.toFixed(0), scale: opts.paperScale, m: (opts.paperScale / 1000).toFixed(2) });
     let source: ScaleInfo["source"] = "pdf-paper";
     if (opts.manualPxPerMeter) {
-      // px тут = pt сторінки PDF
+      // px here = PDF page pt
       paperScale = 1 / (opts.manualPxPerMeter * (25.4 / 72 / 1000));
       source = "manual";
       description = T("scaleManualPdf", { pt: opts.manualPxPerMeter.toFixed(2) });
     }
     return { scale: { pxPerMeter: GEOM_PX_PER_M, source, description }, paperScale, warnings };
   }
-  // растрове зображення
+  // raster image
   let native: number | undefined = opts.manualPxPerMeter;
   let source: ScaleInfo["source"] = "manual";
   let description = native ? T("scaleManualImage", { px: native.toFixed(1) }) : "";
@@ -113,7 +113,7 @@ export function resolveScale(src: PlanSource, opts: AnalyzeOptions): { scale: Sc
 
 interface FrameApt {
   result: ApartmentResult;
-  /** центроїд і позиція підпису в геометричних пікселях кадру */
+  /** centroid and label position in the frame's geometry pixels */
   cx: number;
   cy: number;
   labelGx: number;
@@ -122,16 +122,16 @@ interface FrameApt {
 interface FrameOut {
   w: number;
   h: number;
-  /** розмір карти власників (роздільність відображення) */
+  /** owner map size (display resolution) */
   dw: number;
   dh: number;
-  /** індекс квартири на піксель кадру у роздільності відображення, -1 = ніхто */
+  /** apartment index per frame pixel at display resolution, -1 = none */
   owner: Int16Array;
-  /** індекс кімнати (позиція в ApartmentResult.rooms; після останньої — приєднані комірки) на піксель кадру */
+  /** room index per frame pixel (position in ApartmentResult.rooms; past the last one = attached cells) */
   room: Int16Array;
   cutWallOwner: Int16Array;
   bayInterior: Uint8Array;
-  /** сегменти кімнат кожної квартири -> індекс «грубої» кімнати (підписи), -1 = немає */
+  /** room segments of each apartment -> index of the coarse room (labels), -1 = none */
   segCoarse: number[][];
   apts: FrameApt[];
   excluded: PlanResult["excluded"];
@@ -147,7 +147,7 @@ async function analyzeFrame(geo: RgbImage, disp: RgbImage, opts: AnalyzeOptions,
   const T = (key: MsgKey, params?: Record<string, string | number>) => tr(opts.locale, key, params);
   const { width: w, height: h } = geo;
 
-  // ---------- 1. «стіни» = великі зв'язні структури чорнила ----------
+  // ---------- 1. walls = large connected ink structures ----------
   const lum = toLum(geo);
   const paper = paperLevel(lum);
   const thr = inkThreshold(lum);
@@ -162,7 +162,7 @@ async function analyzeFrame(geo: RgbImage, disp: RgbImage, opts: AnalyzeOptions,
     const b = il.boxes[id];
     if (Math.max(b[2] - b[0], b[3] - b[1]) >= minExt) walls[i] = 1;
   }
-  // Основний кадр: перегородки квартир, що заходять у діагональне крило, йдуть уздовж його стін.
+  // Main frame: apartment partitions that extend into a diagonal wing run along its walls.
   const wingAngles =
     pairAngle === undefined && opts.detectRotated
       ? detectRotatedClusters(walls, w, h, G)
@@ -171,7 +171,7 @@ async function analyzeFrame(geo: RgbImage, disp: RgbImage, opts: AnalyzeOptions,
           .map((cluster) => refineClusterAngle(cluster, w, h))
       : [];
 
-  // ---------- 2. закриваємо прорізи й виділяємо кімнати ----------
+  // ---------- 2. close openings and extract rooms ----------
   const rClose = (opts.maxOpeningM / 2) * G;
   const closed = close(walls, w, h, rClose);
   const free = new Uint8Array(w * h);
@@ -179,7 +179,7 @@ async function analyzeFrame(geo: RgbImage, disp: RgbImage, opts: AnalyzeOptions,
   const seeds = label(free, w, h, 1);
   const minPx = opts.minRoomM2 * G * G;
 
-  // розширюємо вузли у вільний простір оригінальної маски (повертає округлені кути)
+  // grow nodes into the free space of the original mask (restores rounded corners)
   const nid = new Int32Array(w * h);
   {
     const queue = new Int32Array(w * h);
@@ -236,7 +236,7 @@ async function analyzeFrame(geo: RgbImage, disp: RgbImage, opts: AnalyzeOptions,
     }
   }
 
-  // ---------- 3. ребра графа: «мости» закриття між різними кімнатами ----------
+  // ---------- 3. graph edges: closing "bridges" between different rooms ----------
   const delta = new Uint8Array(w * h);
   for (let i = 0; i < delta.length; i++) delta[i] = closed[i] && !walls[i] ? 1 : 0;
   const dl = label(delta, w, h, 1);
@@ -261,7 +261,7 @@ async function analyzeFrame(geo: RgbImage, disp: RgbImage, opts: AnalyzeOptions,
     const a = new Map<number, Set<number>>();
     for (const id of nodes.keys()) a.set(id, new Set());
     for (const s of blobNodes.values()) {
-      // вузли, що не є кандидатами (спільні зони, зовнішній простір), у графі квартир не беруть участі
+      // non-candidate nodes (common areas, exterior) take no part in the apartment graph
       const arr = isCand ? [...s].filter(isCand) : [...s];
       for (let i = 0; i < arr.length; i++)
         for (let j = i + 1; j < arr.length; j++) {
@@ -274,7 +274,7 @@ async function analyzeFrame(geo: RgbImage, disp: RgbImage, opts: AnalyzeOptions,
   let adj = buildAdj();
   const adjAll = adj;
 
-  // ---------- 4. OCR: підписи кімнат і надруковані площі ----------
+  // ---------- 4. OCR: room labels and printed areas ----------
   let lines: OcrLine[] = [];
   let ocrFailed = false;
   const k = disp.width / w;
@@ -288,7 +288,7 @@ async function analyzeFrame(geo: RgbImage, disp: RgbImage, opts: AnalyzeOptions,
   }
   const commonPts: { x: number; y: number }[] = [];
 
-  // ---------- 4a. «протікання»: у гігантський зовнішній вузол потрапили підписані кімнати (відкритий бік) ----------
+  // ---------- 4a. leakage: labelled rooms ended up in the giant exterior node (open side) ----------
   {
     const centers: { x: number; y: number }[] = [];
     for (const line of lines)
@@ -307,7 +307,7 @@ async function analyzeFrame(geo: RgbImage, disp: RgbImage, opts: AnalyzeOptions,
     }
     if (bigIds.size) {
       const R = Math.round(9 * G);
-      // для кожного пікселя: чи є стіна в межах R у всіх чотирьох напрямках
+      // for each pixel: is there a wall within R in all four directions
       const hit = new Uint8Array(w * h);
       const cnt = new Uint8Array(w * h);
       for (let y = 0; y < h; y++) {
@@ -347,7 +347,7 @@ async function analyzeFrame(geo: RgbImage, disp: RgbImage, opts: AnalyzeOptions,
           warnings.push(T("openSide", { area: round1(a / (G * G)) }));
         }
       }
-      // вирізані вузли отримують ребра графа через ті самі «містки»-прорізи (двері до санвузла, кухні тощо)
+      // carved-out nodes get graph edges through the same opening bridges (doors to the WC, kitchen, etc.)
       for (let p = 0; p < delta.length; p++) {
         const b = dl.labels[p];
         if (!b) continue;
@@ -387,7 +387,7 @@ async function analyzeFrame(geo: RgbImage, disp: RgbImage, opts: AnalyzeOptions,
       const isOutdoor = matchesAny(clean, OUTDOOR_WORDS);
       const isKitchen = matchesAny(clean, KITCHEN_WORDS);
       if (!vocab && !isCommon && !isOutdoor && !isKitchen) continue;
-      // ключові слова (спільні зони/кухня/балкон) приймаємо й за низької впевненості OCR, решту — лише за ≥45
+      // keywords (common areas/kitchen/balcony) are accepted even at low OCR confidence, the rest only at ≥45
       if (wd.conf < 45 && !(isCommon || isOutdoor || isKitchen)) continue;
       if (isCommon) commonPts.push({ x: (wd.x0 + wd.x1) / 2, y: (wd.y0 + wd.y1) / 2 });
       const id = nodeOfBox(wd.x0, wd.y0, wd.x1, wd.y1);
@@ -418,7 +418,7 @@ async function analyzeFrame(geo: RgbImage, disp: RgbImage, opts: AnalyzeOptions,
     }
   }
 
-  // ---------- 4b. сходові клітки (марші + площадка) ----------
+  // ---------- 4b. stairwells (flights + landing) ----------
   let stairMask: Uint8Array = new Uint8Array(w * h);
   let stairZones: StairZone[] = [];
   if (opts.detectStairs) {
@@ -427,11 +427,11 @@ async function analyzeFrame(geo: RgbImage, disp: RgbImage, opts: AnalyzeOptions,
     stairZones = st.zones;
   }
 
-  // усі сходи (також з підписом «Treppenhaus»): марші не є вузлами, тож їх комірки не можна «приєднувати» до квартир
+  // all stairs (including those labelled "Treppenhaus"): flights are not nodes, so their cells must not be attached to apartments
   const allStairs = opts.detectStairs ? new Uint8Array(detectStairs(walls, w, h, G, []).mask) : new Uint8Array(w * h);
   for (let p = 0; p < allStairs.length; p++) if (stairMask[p]) allStairs[p] = 1;
 
-  // ---------- 5. класифікація вузлів і групування у квартири ----------
+  // ---------- 5. classify nodes and group them into apartments ----------
   const excluded: PlanResult["excluded"] = [];
   const leaks: Node[] = [];
   const m2 = (px: number) => px / (G * G);
@@ -467,7 +467,7 @@ async function analyzeFrame(geo: RgbImage, disp: RgbImage, opts: AnalyzeOptions,
     }
   }
   const comps = components([...nodes.keys()].filter((id) => isCandidate.get(id)), adj);
-  // розділяємо компоненти з кількома кухнями по «вузлу-розділювачу» (спільний коридор без дверей-підписів)
+  // split components with several kitchens at a separator node (a shared corridor without door labels)
   const final: number[][] = [];
   const notesByComp = new Map<number[], string[]>();
   const queue: number[][] = [...comps];
@@ -486,7 +486,7 @@ async function analyzeFrame(geo: RgbImage, disp: RgbImage, opts: AnalyzeOptions,
       const sub = components(rest, adj);
       const withK = sub.filter((c) => c.some((id) => nodes.get(id)!.isKitchen)).length;
       if (withK >= 2) {
-        // менший вузол і без «кімнатних» слів — ймовірніше спільний
+        // a smaller node without room words is more likely common
         const nn = nodes.get(v)!;
         const roomy = nn.words.some((x) => ["ZIMMER", "WOHNZIMMER", "ESSZIMMER", "SCHLAFZIMMER", "BAD", "WC"].includes(x));
         const score = m2(nn.areaPx) + (roomy ? 1000 : 0);
@@ -505,7 +505,7 @@ async function analyzeFrame(geo: RgbImage, disp: RgbImage, opts: AnalyzeOptions,
     for (const c of components(comp.filter((x) => x !== bestSep), adj)) queue.push(c);
   }
 
-  // ---------- 6. площі, кольори, підписи ----------
+  // ---------- 6. areas, colours, labels ----------
   type Apt = { ids: number[]; areaPx: number; cx: number; cy: number; notes: string[] };
   const apts: Apt[] = [];
   for (const comp of final) {
@@ -517,7 +517,7 @@ async function analyzeFrame(geo: RgbImage, disp: RgbImage, opts: AnalyzeOptions,
     }
     apts.push({ ids: comp, areaPx: area, cx: 0, cy: 0, notes: notesByComp.get(comp) ? [...notesByComp.get(comp)!] : [] });
   }
-  // центроїди (за найбільшим вузлом) і сортування зліва направо / згори вниз
+  // centroids (by the largest node) and left-to-right / top-to-bottom sorting
   const idToApt = new Map<number, number>();
   const sums = new Map<number, { x: number; y: number; n: number }>();
   for (let p = 0; p < nid.length; p++) {
@@ -542,25 +542,25 @@ async function analyzeFrame(geo: RgbImage, disp: RgbImage, opts: AnalyzeOptions,
   apts.sort((a, b) => a.cx - b.cx || a.cy - b.cy);
   apts.forEach((a, i) => a.ids.forEach((id) => idToApt.set(id, i)));
 
-  // ---- маски квартир ----
-  // 1) приміщення без вузьких «смуг» (порожнини стін, щілини вздовж ліній);
-  // 2) меблі, сантехніка, тонкі перегородки (тонке чорнило поблизу приміщення) заливаються разом із кімнатою;
-  // 3) закриття дрібних щілин і заповнення дірок. Товсті несучі стіни не зафарбовуються.
+  // ---- apartment masks ----
+  // 1) rooms without narrow strips (wall cavities, slits along lines);
+  // 2) furniture, fixtures and thin partitions (thin ink near a room) are filled together with the room;
+  // 3) close small gaps and fill holes. Thick load-bearing walls are not painted.
   const thickWalls = open(walls, w, h, 2);
-  // «м'яке» чорнило: блідо-кольорові лінії (помаранчева сантехніка, сірі штрихи, шум скану)
+  // soft ink: pale coloured lines (orange fixtures, grey strokes, scan noise)
   const softLevel = paper - 14;
   const soft = new Uint8Array(w * h);
   for (let i = 0; i < soft.length; i++) soft[i] = lum[i] < softLevel ? 1 : 0;
-  const SLIVER_R = Math.round(0.14 * G); // ≈ 0.28 м
+  const SLIVER_R = Math.round(0.14 * G); // ≈ 0.28 m
   const HULL_R = Math.round(0.35 * G);
   const ABSORB_DEPTH = Math.round(0.45 * G);
   const areasPx: number[] = [];
   const aptOwner = new Int16Array(w * h).fill(-1);
-  // «ядра» квартир (вузли + приєднані комірки) для уточнення заливки на високій роздільності
+  // apartment cores (nodes + attached cells) for refining the fill at high resolution
   const baseOwner = new Int16Array(w * h).fill(-1);
   const queue2 = new Int32Array(w * h);
   const dist2 = new Uint16Array(w * h);
-  // дрібні вузли, що не потрапили в жодну квартиру (кандидати на «санвузол/комору» при квартирі)
+  // small nodes not in any apartment (candidates for an apartment's WC/storeroom)
   const nodeBox = new Map<number, number[]>();
   for (let p = 0; p < nid.length; p++) {
     const id = nid[p];
@@ -579,13 +579,13 @@ async function analyzeFrame(geo: RgbImage, disp: RgbImage, opts: AnalyzeOptions,
     smallFree.push(n.id);
   }
   const claimedSmall = new Set<number>();
-  /** Чи потрапляє понад третина фігури (у рамці bb) у сходи. */
+  /** Whether more than a third of the shape (within box bb) falls on stairs. */
   const overlapsStairs = (bb: number[], inShape: (x: number, y: number) => boolean): boolean => {
     let tot = 0, st = 0;
     for (let y = bb[1]; y <= bb[3]; y++) for (let x = bb[0]; x <= bb[2]; x++) if (inShape(x, y)) { tot++; if (allStairs[y * w + x]) st++; }
     return tot > 0 && st / tot > 0.33;
   };
-  // замкнені «комірки» всередині зовнішнього вузла (санвузли, що через щілини сполучені із зовнішнім простором)
+  // closed cells inside the exterior node (WCs connected to the exterior through gaps)
   const outsideIds = new Set<number>();
   for (const n of nodes.values()) if (n.touchesBorder && (!n.hasLabel || n.areaPx / (G * G) > OUTSIDE_MIN_M2)) outsideIds.add(n.id);
   const cellMask = new Uint8Array(w * h);
@@ -618,11 +618,11 @@ async function analyzeFrame(geo: RgbImage, disp: RgbImage, opts: AnalyzeOptions,
     const ids = new Set(a.ids);
     for (let p = 0; p < nid.length; p++) if (ids.has(nid[p]) && !stairMask[p]) { base[p] = 1; if (baseOwner[p] < 0) baseOwner[p] = i; }
     const opened = withCrop(base, w, h, SLIVER_R + 2, (m, cw, ch) => open(m, cw, ch, SLIVER_R));
-    // «оболонка» приміщень: заповнюємо щілини до ~0.7 м і дірки; усе поза нею (зовнішній бік стін, шум скану) не фарбуємо
+    // room hull: fill gaps up to ~0.7 m and holes; nothing outside it (outer side of walls, scan noise) is painted
     const hull0 = withCrop(opened, w, h, HULL_R + 2, (m, cw, ch) => close(m, cw, ch, HULL_R));
     const hull = fillHoles(hull0, w, h);
     for (let p = 0; p < hull.length; p++) if ((thickWalls[p] && !opened[p]) || stairMask[p]) hull[p] = 0;
-    // чорнило всередині оболонки (меблі, сантехніка, тонкі перегородки) «підтягуємо» до кімнати
+    // ink inside the hull (furniture, fixtures, thin partitions) is pulled into the room
     dist2.fill(0);
     let qh = 0, qt = 0;
     const painted = new Uint8Array(opened);
@@ -644,12 +644,12 @@ async function analyzeFrame(geo: RgbImage, disp: RgbImage, opts: AnalyzeOptions,
       if (y > 0) tryPush(p - w);
       if (y < h - 1) tryPush(p + w);
     }
-    // дрібні щілини між зафарбованими фрагментами (наприклад, порожнина тонкої перегородки)
+    // small gaps between painted fragments (e.g. the cavity of a thin partition)
     const closed2 = withCrop(painted, w, h, 14, (m, cw, ch) => close(m, cw, ch, 10));
     for (let p = 0; p < closed2.length; p++) if (!hull[p]) closed2[p] = 0;
     const f = fillHoles(withCrop(closed2, w, h, 2, (m) => m), w, h);
-    // меблі та сантехніка: «острівці» вільного простору всередині контурів (ванна, раковина, унітаз, плита)
-    // не потрапляють у вузли (замалі), тому додаємо ті, що впритул прилягають до цієї квартири, разом з контуром
+    // furniture and fixtures: islands of free space inside outlines (bathtub, sink, toilet, stove)
+    // are not nodes (too small), so the ones directly adjoining this apartment are added along with their outline
     {
       const grown = withCrop(f, w, h, NEAR_F + 2, (m, cw, ch) => dilate(m, cw, ch, NEAR_F));
       const seen = new Set<number>();
@@ -660,12 +660,12 @@ async function analyzeFrame(geo: RgbImage, disp: RgbImage, opts: AnalyzeOptions,
         const il = islandLab.labels[p];
         if (il && !seen.has(il)) {
           seen.add(il);
-          // острівець належить квартирі з найбільшим дотиком
+          // the island belongs to the apartment with the largest contact
           const [bx0, by0, bx1, by1] = islandLab.boxes[il];
           let touch = 0, tot = 0;
           for (let y = by0; y <= by1; y++) for (let x = bx0; x <= bx1; x++) if (islandLab.labels[y * w + x] === il) { tot++; if (grown[y * w + x]) touch++; }
           if (touch / tot < 0.05) continue;
-          // навколо предмета кімната має бути принаймні з трьох боків (інакше це порожнина стіни, лоджія тощо)
+          // the room must surround the object on at least three sides (otherwise it is a wall cavity, loggia, etc.)
           const side = (xa: number, ya: number, xb: number, yb: number) => {
             let hit = 0, n = 0;
             for (let y = Math.max(0, ya); y <= Math.min(h - 1, yb); y++) for (let x = Math.max(0, xa); x <= Math.min(w - 1, xb); x++) { n++; if (f[y * w + x]) hit++; }
@@ -684,7 +684,7 @@ async function analyzeFrame(geo: RgbImage, disp: RgbImage, opts: AnalyzeOptions,
         for (let p = 0; p < f.length; p++) if (ring[p] && (walls[p] || soft[p]) && !stairMask[p]) f[p] = 1;
       }
     }
-    // дрібні кімнати без підпису/зв'язків (санвузол, комора), що впритул прилягають до квартири, — її частина
+    // small rooms without labels/links (WC, storeroom) directly adjoining an apartment are part of it
     {
       const grown = withCrop(f, w, h, NEAR_F + 2, (m, cw, ch) => dilate(m, cw, ch, NEAR_F));
       for (const sid of smallFree) {
@@ -701,7 +701,7 @@ async function analyzeFrame(geo: RgbImage, disp: RgbImage, opts: AnalyzeOptions,
         for (let p = 0; p < f.length; p++) if (mk[p] && baseOwner[p] < 0) baseOwner[p] = i;
       }
     }
-    // замкнені комірки (санвузли) поряд із квартирою
+    // closed cells (WCs) next to the apartment
     {
       const grown = withCrop(f, w, h, NEAR_F + 2, (m, cw, ch) => dilate(m, cw, ch, NEAR_F));
       for (const cid of cellOk) {
@@ -719,7 +719,7 @@ async function analyzeFrame(geo: RgbImage, disp: RgbImage, opts: AnalyzeOptions,
         for (let p = 0; p < f.length; p++) if (mk[p] && baseOwner[p] < 0) baseOwner[p] = i;
       }
     }
-    // залишки меблів: усе, що не є вузлом, конструктивною стіною чи сходами й опиняється всередині «замкнення» квартири (до ~1.6 м), — її заповнення
+    // furniture leftovers: anything that is not a node, structural wall or stairs and lies inside the apartment's closing (up to ~1.6 m) is part of its fill
     {
       const R = Math.round(0.8 * G);
       const cl = withCrop(f, w, h, R + 2, (m, cw, ch) => close(m, cw, ch, R));
@@ -734,7 +734,7 @@ async function analyzeFrame(geo: RgbImage, disp: RgbImage, opts: AnalyzeOptions,
     areasPx.push(c);
   });
 
-  // уламки без кухні й малої площі, що впритул межують з іншою квартирою, — це її кімната, відокремлена перегородкою
+  // small fragments without a kitchen that directly border another apartment are its room, separated by a partition
   {
     const NEAR = Math.round(0.5 * G);
     let changed = true;
@@ -771,7 +771,7 @@ async function analyzeFrame(geo: RgbImage, disp: RgbImage, opts: AnalyzeOptions,
     }
   }
 
-  // ---- уточнення: заливка й площа з роздільності відображення ----
+  // ---- refinement: fill and area at display resolution ----
   const nodeMask = new Uint8Array(w * h);
   const exteriorMask = new Uint8Array(w * h);
   const exteriorIds = new Set([...outsideIds].filter((id) => {
@@ -791,11 +791,11 @@ async function analyzeFrame(geo: RgbImage, disp: RgbImage, opts: AnalyzeOptions,
     const counts = new Float64Array(apts.length);
     for (let p = 0; p < refined.length; p++) if (refined[p] >= 0) counts[refined[p]]++;
     const kk = (disp.width / w) * (disp.height / h);
-    // якщо уточнення не знайшло квартиру (малоймовірно), лишаємо грубу площу
+    // if refinement did not find the apartment (unlikely), keep the coarse area
     for (let i = 0; i < apts.length; i++) if (counts[i] > 0) areasPx[i] = counts[i] / kk;
   }
 
-  // крос-перевірка масштабу за надрукованими площами
+  // cross-check the scale against printed areas
   const ratios: number[] = [];
   for (const n of nodes.values()) {
     if (isCandidate.get(n.id) && n.printedCount >= 1 && n.printedSum > 3 && !n.isOutdoorLabel) {
@@ -805,8 +805,8 @@ async function analyzeFrame(geo: RgbImage, disp: RgbImage, opts: AnalyzeOptions,
   }
   let printedAreaCheck: PlanResult["printedAreaCheck"];
   if (ratios.length >= 3) {
-    // Якщо масштаб хибний, ВСІ відношення зсуваються на один множник; частина кімнат може бути
-    // розрізана/склеєна, тому шукаємо найщільніший кластер, а не просту медіану.
+    // If the scale is wrong, ALL ratios shift by the same factor; some rooms may be
+    // split/merged, so we look for the densest cluster rather than a plain median.
     let bestF = 1, bestN = 0;
     for (let f = 0.5; f <= 2.0; f *= 1.01) {
       const n = ratios.filter((r) => Math.abs(r / f - 1) < 0.06).length;
@@ -834,7 +834,7 @@ async function analyzeFrame(geo: RgbImage, disp: RgbImage, opts: AnalyzeOptions,
     );
   }
 
-  // результат по квартирах
+  // per-apartment result
   const labelGeo: [number, number][] = [];
   const results: ApartmentResult[] = apts.map((a, i) => {
     const id = `A${i + 1}`;
@@ -874,7 +874,7 @@ async function analyzeFrame(geo: RgbImage, disp: RgbImage, opts: AnalyzeOptions,
       if (Math.abs(diff) > 0.12) confidence = "low";
       else if (Math.abs(diff) > 0.08 && confidence === "high") confidence = "medium";
     }
-    // позиція підпису — піксель найбільшого вузла, найближчий до центроїда
+    // label position: the pixel of the largest node nearest to the centroid
     const big = a.ids.reduce((b, c) => (nodes.get(c)!.areaPx > nodes.get(b)!.areaPx ? c : b));
     let bx = a.cx, by = a.cy, bd = Infinity;
     for (let p = 0; p < nid.length; p++) {
@@ -907,7 +907,7 @@ interface FrameRun {
   angleDeg: number;
 }
 
-/** Підбираємо орієнтацію повернутого блоку: яка з 4 орієнтацій (psi + n·90°) дає найбільше розпізнаних слів. */
+/** Picks the rotated block's orientation: which of the 4 orientations (psi + n·90°) yields the most recognised words. */
 async function pickRect(dispMain: RgbImage, k: number, w: number, cluster: RotatedCluster, opts: AnalyzeOptions): Promise<{ rect: Rect; hits: number }> {
   const G = GEOM_PX_PER_M;
   const cands = [cluster.psi, cluster.psi + Math.PI / 2, cluster.psi - Math.PI / 2, cluster.psi + Math.PI];
@@ -926,7 +926,7 @@ async function pickRect(dispMain: RgbImage, k: number, w: number, cluster: Rotat
           if (clean.length >= 3 && (ROOM_VOCAB.some((v) => fuzzyMatch(clean, v)) || matchesAny(clean, KITCHEN_WORDS))) hits++;
         }
     } catch {
-      /* OCR недоступний — лишаємо кут за стінами */
+      /* OCR unavailable: keep the angle from the walls */
     }
     if (!best || hits > best.hits) best = { rect, hits };
     if (hits >= 10) break;
@@ -934,7 +934,7 @@ async function pickRect(dispMain: RgbImage, k: number, w: number, cluster: Rotat
   return best!;
 }
 
-/** Знаходить місце для підпису, не перекриваючи незалиті стіни. */
+/** Finds a spot for the label without covering unpainted walls. */
 function placePlanLabel(
   cx: number, cy: number, bw: number, bh: number, W: number, H: number, radius: number, step: number,
   allowed: (p: number) => boolean,
@@ -983,7 +983,7 @@ export async function analyzeRegion(
   const main = await analyzeFrame(geoMain, dispMain, opts);
   warnings.push(...main.warnings);
 
-  // ---------- повернуті блоки (діагональні крила) ----------
+  // ---------- rotated blocks (diagonal wings) ----------
   const runs: FrameRun[] = [];
   if (opts.detectRotated) {
     const clusters = detectRotatedClusters(main.walls, w, h, G).sort((a, b) => b.pts.length - a.pts.length).slice(0, MAX_ROTATED_CLUSTERS);
@@ -1000,8 +1000,8 @@ export async function analyzeRegion(
     }
   }
 
-  // ---------- об'єднання результатів ----------
-  // rect — розширена область аналізу (з запасом 3 м); tight — «ядро» блоку: лише квартири з центром усередині нього належать блоку
+  // ---------- merging results ----------
+  // rect: the expanded analysis area (3 m margin); tight: the block core, only apartments centred inside it belong to the block
   const tights = runs.map((r) => ({ ...r.rect, w: Math.max(1, r.rect.w - 6 * G), h: Math.max(1, r.rect.h - 6 * G) }));
   type Entry = { from: number; local: number; apt: FrameApt; mx: number; my: number };
   const entries: Entry[] = [];
@@ -1023,7 +1023,7 @@ export async function analyzeRegion(
     if (e.from < 0) mainMap[e.local] = fi;
     else runMap[e.from][e.local] = fi;
   });
-  // підсумкова мапа власників у пікселях відображення: основний кадр, поверх нього — повернуті блоки
+  // final owner map in display pixels: the main frame, with rotated blocks on top
   const W = dispMain.width, H = dispMain.height;
   const finalOwner = new Int16Array(W * H).fill(-1);
   const finalRoom = new Int16Array(W * H).fill(-1);
@@ -1053,7 +1053,7 @@ export async function analyzeRegion(
         }
       }
   });
-  // Порожня смуга стіни з повернутого кадру має пріоритет над заливкою основного кадру.
+  // An empty wall band from a rotated frame takes priority over the main frame's fill.
   for (let p = 0; p < rotatedWalls.length; p++) {
     if (rotatedWalls[p] && !(main.bayInterior[p] && main.owner[p] >= 0 &&
         finalOwner[p] === mainMap[main.owner[p]])) {
@@ -1062,14 +1062,14 @@ export async function analyzeRegion(
     }
   }
   if (process.env.DUMP_OWNER) {
-    // налагодження: сирі мапи власників/кімнат (Int16 LE) + розміри
+    // debugging: raw owner/room maps (Int16 LE) + dimensions
     const fsm = await import("node:fs");
     fsm.writeFileSync(process.env.DUMP_OWNER, Buffer.concat([Buffer.from(Int32Array.of(W, H).buffer), Buffer.from(finalOwner.buffer), Buffer.from(finalRoom.buffer)]));
   }
   const cnt = new Float64Array(entries.length);
   for (let p = 0; p < finalOwner.length; p++) if (finalOwner[p] >= 0) cnt[finalOwner[p]]++;
   const pxPerM0 = G * Math.sqrt((W / w) * (H / h));
-  // площі й центри кімнат: сума по пікселях заливки кожної кімнати окремо
+  // room areas and centres: summed over each room's fill pixels separately
   const segsOf = entries.map((e) => (e.from < 0 ? main.segCoarse[e.local] : runs[e.from].out.segCoarse[e.local]) ?? []);
   const nRooms = segsOf.map((sg) => sg.length + 1);
   const roomBase: number[] = [];
@@ -1092,7 +1092,7 @@ export async function analyzeRegion(
       const d = (x - rSx[k] / rCnt[k]) ** 2 + (y - rSy[k] / rCnt[k]) ** 2;
       if (d < rBest[k]) { rBest[k] = d; rPx[k] = y * W + x; }
     }
-  // калібрування: однозначні кімнати з одним підписом і надрукованою площею
+  // calibration: unambiguous rooms with a single label and a printed area
   const samples: AreaSample[] = [];
   entries.forEach((e, fi) => {
     segsOf[fi].forEach((ci, j) => {
@@ -1125,7 +1125,7 @@ export async function analyzeRegion(
     return { ...r, id: `${idPrefix}A${fi + 1}`, color: PALETTE[fi % PALETTE.length], areaM2, labelX: lx * k, labelY: ly * k };
   });
 
-  // ---------- розмальована картинка ----------
+  // ---------- coloured image ----------
   const out = new Uint8Array(dispMain.data);
   for (let p = 0; p < finalOwner.length; p++) {
     const fi = finalOwner[p];
@@ -1184,7 +1184,7 @@ export async function analyzeRegion(
     .png({ compressionLevel: 6 })
     .toBuffer();
 
-  // викиди за площею: у типовій секції квартири подібні, дуже велика майже завжди = злиття двох
+  // area outliers: apartments in a typical section are similar, a very large one is almost always two merged
   if (results.length >= 4) {
     const sorted = results.map((r) => r.areaM2).sort((a, b) => a - b);
     const med = sorted[Math.floor(sorted.length / 2)];
@@ -1226,7 +1226,7 @@ export async function analyzeRegion(
 const fwdInv = (r: Rect, u: number, v: number) => inv(r, u, v);
 
 
-/** Для кожного пікселя: у скількох із 4 напрямків (←→↑↓) у межах R пікселів зустрічається стіна. */
+/** For each pixel: in how many of the 4 directions (←→↑↓) a wall occurs within R pixels. */
 function enclosure(walls: Uint8Array, w: number, h: number, R: number): Uint8Array {
   const cnt = new Uint8Array(w * h);
   for (let y = 0; y < h; y++) {

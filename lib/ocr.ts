@@ -16,11 +16,10 @@ export interface OcrLine {
   words: OcrWord[];
 }
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
 let workerPromise: Promise<any> | null = null;
 
 function langDir(): string {
-  // Не використовуємо require.resolve: бандлер (Turbopack) підміняє такі шляхи на службові рядки.
+  // Not using require.resolve: the bundler (Turbopack) replaces such paths with internal strings.
   const candidates = [
     process.env.TESSDATA_DIR,
     path.join(process.cwd(), "node_modules/@tesseract.js-data/deu/4.0.0_best_int"),
@@ -51,7 +50,7 @@ export async function terminateOcr() {
   }
 }
 
-/** Розпізнає текст на зображенні. Координати слів — у пікселях цього зображення. */
+/** Recognises text in an image. Word coordinates are in that image's pixels. */
 export async function ocr(img: RgbImage): Promise<OcrLine[]> {
   const png = await sharp(Buffer.from(img.data.buffer, img.data.byteOffset, img.data.length), {
     raw: { width: img.width, height: img.height, channels: 3 },

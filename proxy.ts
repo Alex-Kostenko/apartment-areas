@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { LOCALES, pickLocale } from "@/lib/i18n/locales";
 
-/** Адреси без префікса мови отримують його за Accept-Language. */
+/** Paths without a language prefix get one from Accept-Language. */
 export function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
   const hasLocale = LOCALES.some((l) => pathname === `/${l}` || pathname.startsWith(`/${l}/`));
@@ -13,6 +13,6 @@ export function proxy(request: NextRequest) {
 }
 
 export const config = {
-  // не чіпаємо _next, API та файли зі розширенням (favicon тощо)
+  // leave _next, the API and files with an extension (favicon etc.) alone
   matcher: ["/((?!_next|api|.*\\..*).*)"],
 };

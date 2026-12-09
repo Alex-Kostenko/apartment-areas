@@ -1,7 +1,7 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  // нативні/WASM-залежності не бандлимо — вони працюють лише в Node
+  // native/WASM dependencies are not bundled; they only work in Node
   serverExternalPackages: ["mupdf", "sharp", "tesseract.js", "@tesseract.js-data/deu"],
   experimental: {
     serverActions: { bodySizeLimit: "60mb" },

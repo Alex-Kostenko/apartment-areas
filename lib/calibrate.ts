@@ -1,9 +1,9 @@
 /**
- * Калібрування масштабу за надрукованими на плані площами кімнат («B.F. 9.20 m²»).
+ * Scale calibration from room areas printed on the plan ("B.F. 9.20 m²").
  *
- * Для кожної кімнати з рівно одним підписом і надрукованою площею беремо відношення виміряної площі до надрукованої.
- * Хибно розрізані/склеєні кімнати дають викиди, тому шукаємо найщільніший кластер (±TOL) і беремо його медіану:
- * це системна похибка масштабу (папір, DPI, усадка скану), на яку множимо площі.
+ * For every room with exactly one label and a printed area, take the ratio of measured to printed area.
+ * Wrongly split/merged rooms give outliers, so we find the densest cluster (±TOL) and take its median:
+ * this is the systematic scale error (paper, DPI, scan shrinkage) that areas are multiplied by.
  */
 
 export interface AreaSample {
@@ -12,7 +12,7 @@ export interface AreaSample {
 }
 
 export interface AreaCalibration {
-  /** відношення виміряної площі до надрукованої (кластерна медіана) */
+  /** ratio of measured to printed area (cluster median) */
   factor: number;
   used: number;
   total: number;
@@ -21,7 +21,7 @@ export interface AreaCalibration {
 const TOL = 0.05;
 const MIN_USED = 4;
 const MIN_AGREEMENT = 0.6;
-/** Далі від 1 — це не усадка/округлення, а хибний масштаб: калібрування не застосовуємо (лише попередження вище). */
+/** Further from 1 than this is not shrinkage/rounding but a wrong scale: calibration is not applied (only the warning above). */
 export const MAX_DEVIATION = 0.05;
 
 export function estimateAreaFactor(samples: readonly AreaSample[]): AreaCalibration | null {
@@ -38,7 +38,7 @@ export function estimateAreaFactor(samples: readonly AreaSample[]): AreaCalibrat
   return { factor, used: cluster.length, total: ratios.length };
 }
 
-/** Множник на площі, що компенсує систематичне відхилення; 1, якщо калібрування не надійне. */
+/** Area multiplier compensating for the systematic deviation; 1 if calibration is unreliable. */
 export function areaCorrection(cal: AreaCalibration | null): number {
   if (!cal || Math.abs(cal.factor - 1) > MAX_DEVIATION) return 1;
   return 1 / cal.factor;

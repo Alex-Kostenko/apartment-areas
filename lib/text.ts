@@ -1,4 +1,4 @@
-/** Нормалізація й нечіткий пошук ключових слів у підписах кімнат. */
+/** Normalisation and fuzzy keyword matching in room labels. */
 
 export function normalize(s: string): string {
   return s
@@ -24,7 +24,7 @@ export function levenshtein(a: string, b: string): number {
   return prev[n];
 }
 
-/** Слово збігається з ключовим, допускаємо кілька помилок OCR (залежно від довжини). */
+/** Whether a word matches a keyword, allowing a few OCR errors (depending on length). */
 export function fuzzyMatch(word: string, keyword: string): boolean {
   const w = normalize(word).replace(/[^A-ZА-Я]/g, "");
   const k = normalize(keyword).replace(/[^A-ZА-Я]/g, "");
@@ -38,7 +38,7 @@ export function fuzzyMatch(word: string, keyword: string): boolean {
 
 export const KITCHEN_WORDS = ["KUCHE", "KUECHE", "KOCHE", "KUCHEN", "KITCHEN", "КУХНЯ", "КУХНЯ"];
 
-/** Спільні зони: сходи, площадки, ліфт, коридори загального користування. */
+/** Common areas: stairs, landings, lift, shared corridors. */
 export const COMMON_WORDS = [
   "TREPPENHAUS",
   "TREPPE",
@@ -56,7 +56,7 @@ export const COMMON_WORDS = [
   "СХОДОВА",
 ];
 
-/** Зовнішні/неопалювані приміщення (не входять у площу квартири). */
+/** Outdoor/unheated spaces (not included in the apartment area). */
 export const OUTDOOR_WORDS = ["BALKON", "LOGGIA", "TERRASSE", "TERRACE", "BALCONY", "BALKONE", "СИТПЛАТЦ", "БАЛКОН", "ЛОДЖІЯ", "ТЕРАСА"];
 
 export function matchesAny(word: string, list: string[]): boolean {
@@ -64,8 +64,8 @@ export function matchesAny(word: string, list: string[]): boolean {
 }
 
 /**
- * Читає надруковану площу виду «13.9 m2», «16.80 m²», «139m2» (кома/крапка могли загубитись у OCR).
- * Повертає м² або undefined.
+ * Reads a printed area such as "13.9 m2", "16.80 m²", "139m2" (the comma/dot may have been lost in OCR).
+ * Returns m² or undefined.
  */
 export function parsePrintedArea(token: string): number | undefined {
   const t = token.replace(/\s+/g, "").replace(",", ".");

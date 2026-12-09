@@ -18,12 +18,12 @@ def test_thin_furniture_attached_to_wall_is_reclaimed():
     labels[40:160, 40:160] = 1
     wall = np.ones((200, 200), np.uint8)
     wall[40:160, 40:160] = 0
-    wall[60:62, 40:90] = 1                    # тонкий контур шафи, що торкається стіни
+    wall[60:62, 40:90] = 1                    # thin wardrobe outline touching the wall
     labels[wall > 0] = 0
     band = np.zeros_like(wall)
     out = finalize(_rooms(labels), wall, band, SCALE)
     assert out.labels[60, 60] == 1
-    assert out.labels[10, 10] == 0            # стіна лишається стіною
+    assert out.labels[10, 10] == 0            # the wall stays a wall
 
 
 def test_band_stays_unfilled():

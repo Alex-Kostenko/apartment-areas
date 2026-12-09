@@ -10,8 +10,8 @@ PAD = 20
 
 
 def edge_alignment(mask: np.ndarray, angles_deg) -> float:
-    """Частка довжини контуру заливки, що йде під одним із кутів стін (mod 90°, допуск 8°).
-    mask — кроп із запасом PAD; відрізки з серединою в запасі (рамка кропу) не рахуються."""
+    """Share of the fill outline length running along one of the wall angles (mod 90°, 8° tolerance).
+    mask is a crop with PAD margin; segments whose midpoint is in the margin (crop frame) are not counted."""
     contours, _ = cv2.findContours(mask.astype(np.uint8), cv2.RETR_LIST, cv2.CHAIN_APPROX_NONE)
     h, w = mask.shape
     good = total = 0.0

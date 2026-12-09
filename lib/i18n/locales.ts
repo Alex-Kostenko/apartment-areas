@@ -2,7 +2,7 @@ export const LOCALES = ["en", "he", "uk"] as const;
 export type Locale = (typeof LOCALES)[number];
 export const DEFAULT_LOCALE: Locale = "en";
 
-/** Назви мов для перемикача — рідною мовою. */
+/** Language names for the switcher, in their own language. */
 export const LOCALE_NAMES: Record<Locale, string> = { en: "English", he: "עברית", uk: "Українська" };
 
 const RTL: ReadonlySet<Locale> = new Set(["he"]);
@@ -15,12 +15,12 @@ export function dirOf(locale: Locale): "ltr" | "rtl" {
   return RTL.has(locale) ? "rtl" : "ltr";
 }
 
-/** Підставляє {name} у шаблон. Невідомі ключі лишаються як є. */
+/** Substitutes {name} into the template. Unknown keys are left as is. */
 export function fmt(template: string, params: Record<string, string | number> = {}): string {
   return template.replace(/\{(\w+)\}/g, (m, k: string) => (k in params ? String(params[k]) : m));
 }
 
-/** Мова за заголовком Accept-Language (лише підтримувані мови). */
+/** Language from the Accept-Language header (supported languages only). */
 export function pickLocale(acceptLanguage: string | null | undefined): Locale {
   const tags = (acceptLanguage ?? "")
     .split(",")
@@ -31,7 +31,7 @@ export function pickLocale(acceptLanguage: string | null | undefined): Locale {
     .filter((t) => t.lang)
     .sort((a, b) => b.q - a.q);
   for (const t of tags) {
-    // iw — застаріла мітка івриту
+    // iw is the legacy Hebrew tag
     const lang = t.lang === "iw" ? "he" : t.lang;
     if (hasLocale(lang)) return lang;
   }

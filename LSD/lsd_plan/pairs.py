@@ -1,4 +1,4 @@
-"""Смуги стін: пари паралельних відрізків на «стіновій» відстані (порожні/подвійні стіни)."""
+"""Wall bands: pairs of parallel segments at wall-like spacing (hollow/double walls)."""
 from __future__ import annotations
 
 from typing import List, Tuple
@@ -13,7 +13,7 @@ from .types import Scale, WallBand
 _Pair = Tuple[int, int, float, float, float, float]   # i, j, u0, u1, vi, vj
 
 def _directions(angles) -> List[float]:
-    """Кожен домінантний кут + кратні pi/4 (перпендикуляр і «Y»-відгалуження), без дублікатів."""
+    """Each dominant angle plus multiples of pi/4 (perpendicular and "Y" branches), without duplicates."""
     out: List[float] = []
     for a in angles:
         for k in range(4):
@@ -48,7 +48,7 @@ def _stroke_profile(ink, theta, lo, hi, offsets):
     return (pixels & valid).sum(axis=-1) / np.maximum(count, 1)
 
 def _collapse_strokes(fr, ink: np.ndarray, theta: float, gmin: float):
-    """Дві межі однієї товстої лінії (скан 2–3 px) → одна лінія по центру штриха."""
+    """Two edges of one thick line (2–3 px scan) → one line along the stroke centre."""
     u0, u1, v0, v1 = (a.copy() for a in fr)
     vm = (v0 + v1) / 2.0
     order = list(np.argsort(vm))
@@ -96,7 +96,7 @@ def _candidate_pairs(fr, theta: float, ink: np.ndarray, scale: Scale) -> List[_P
     return pairs
 
 def _components(pairs: List[_Pair]) -> List[List[_Pair]]:
-    """Пари, що ділять лінію на перекритому проміжку, — одна смуга (ланцюг 2–3 ліній)."""
+    """Pairs sharing a line over an overlapping span form one band (a chain of 2–3 lines)."""
     parent = list(range(len(pairs)))
 
     def find(x: int) -> int:
@@ -121,7 +121,7 @@ def _polygon(ua, ub, va, vb, theta: float, pad: float = 1.0) -> np.ndarray:
     return np.array([[u * c - v * s, u * s + v * c] for u, v in corners], dtype=np.float32)
 
 def _merge_along(boxes: list, gap: float) -> list:
-    """Зливає смуги з однаковими v-межами через розриви <= gap."""
+    """Merges bands with equal v-bounds across gaps <= gap."""
     boxes = sorted(boxes)
     out: list = []
     for b in boxes:
@@ -154,7 +154,7 @@ def _bands_for_direction(segments, ink, scale: Scale, theta: float) -> list:
             if not _window_profile(ink, scale, theta, b)]
 
 def _touches(poly: np.ndarray, other: np.ndarray, tol: float) -> bool:
-    """Чи торкаються полігони (відстань <= tol): вибірка точок периметра обох."""
+    """Whether the polygons touch (distance <= tol): samples perimeter points of both."""
     for p, q in ((poly, other), (other, poly)):
         edge = np.vstack([np.linspace(p[k], p[(k + 1) % 4], 12, endpoint=False) for k in range(4)])
         for pt in edge:
@@ -214,7 +214,7 @@ def _thin_bands(segments, ink, scale, directions):
     return bands
 
 def find_wall_bands(segments: np.ndarray, ink: np.ndarray, scale: Scale, angles) -> List[WallBand]:
-    """Смуги стін для кожного домінантного кута (+ перпендикуляр, ±45° для «Y»)."""
+    """Wall bands for each dominant angle (+ perpendicular, ±45° for "Y")."""
     if not len(segments) or not len(angles):
         return []
     ink_a = np.asarray(ink)
@@ -243,7 +243,7 @@ def find_wall_bands(segments: np.ndarray, ink: np.ndarray, scale: Scale, angles)
             out.append(band)
     return drop_fixture_bands(out)
 def bands_mask(bands, shape) -> np.ndarray:
-    """uint8 255 у смугах (включно з проміжком між зовнішніми лініями)."""
+    """uint8 255 inside bands (including the gap between the outer lines)."""
     mask = np.zeros(shape[:2], dtype=np.uint8)
     for b in bands:
         cv2.fillPoly(mask, [np.rint(b.polygon).astype(np.int32)], 255)

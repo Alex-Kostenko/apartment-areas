@@ -26,7 +26,7 @@ npm run analyze -- samples/example1_input.pdf \
 ```
 
 Options: `--scale 100` (scale denominator), `--dpi 300` (raster only), `--opening 1.3` (max opening width, m),
-`--no-ocr`, `--lang uk|en|he` (message language, default `uk`). Requirements: Node 20+. OCR (tesseract.js with German
+`--no-ocr`, `--lang uk|en|he` (message language, default `en`). Requirements: Node 20+. OCR (tesseract.js with German
 data from `@tesseract.js-data/deu`) works offline, with no system programs. PDFs are rendered by `mupdf` (WASM),
 images by `sharp`.
 

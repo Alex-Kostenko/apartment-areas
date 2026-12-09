@@ -1,4 +1,4 @@
-"""Спільні контракти між модулями. Усі структури незмінні; масиви не мутуємо."""
+"""Shared contracts between modules. All structures are immutable; arrays are never mutated."""
 from __future__ import annotations
 
 from dataclasses import dataclass, field
@@ -9,7 +9,7 @@ import numpy as np
 
 @dataclass(frozen=True)
 class Scale:
-    """Піксельний масштаб кадру."""
+    """Pixel scale of the frame."""
     px_per_m: float
     source: str = "unknown"          # "pdf" | "dpi" | "manual" | "assumed"
 
@@ -25,14 +25,14 @@ class PlanImage:
     gray: np.ndarray                  # uint8 HxW
     rgb: np.ndarray                   # uint8 HxWx3
     scale: Scale
-    page_mm: Optional[tuple] = None   # (w, h) мм для PDF
+    page_mm: Optional[tuple] = None   # (w, h) mm for PDF
 
 
 @dataclass(frozen=True)
 class WallBand:
-    """Смуга стіни між двома паралельними лініями: орієнтований прямокутник."""
-    polygon: np.ndarray               # float32 4x2, обхід по колу
-    angle: float                      # рад, напрямок смуги, mod pi
+    """Wall band between two parallel lines: an oriented rectangle."""
+    polygon: np.ndarray               # float32 4x2, in winding order
+    angle: float                      # rad, band direction, mod pi
     length_px: float
     thickness_px: float
     kind: str = "partition"           # "partition" | "structural"
@@ -40,8 +40,8 @@ class WallBand:
 
 @dataclass(frozen=True)
 class RoomMap:
-    labels: np.ndarray                # int32 HxW, 0 = стіна/не кімната, 1..n = кімната
-    exterior: np.ndarray              # bool HxW, зовнішній простір
+    labels: np.ndarray                # int32 HxW, 0 = wall/not a room, 1..n = room
+    exterior: np.ndarray              # bool HxW, exterior space
     count: int
     areas_px: tuple = ()
 
@@ -88,7 +88,7 @@ class Apartment:
 class AnalysisResult:
     apartments: tuple
     warnings: tuple
-    owner: np.ndarray                 # int16 HxW, індекс квартири або -1
+    owner: np.ndarray                 # int16 HxW, apartment index or -1
     scale: Scale
     colored_png: bytes = b""
     seconds: float = 0.0

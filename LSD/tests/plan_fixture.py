@@ -1,5 +1,5 @@
-"""Синтетична квартира для регресійних тестів: товсті зовнішні стіни, подвійні перегородки з дверима,
-кухонні столи вздовж стіни (одна комірка заштрихована), ванна, унітаз, вбудована шафа. Може бути повернута."""
+"""Synthetic apartment for regression tests: thick exterior walls, double partitions with doors,
+kitchen counters along a wall (one cell hatched), bathtub, toilet, built-in wardrobe. Can be rotated."""
 from __future__ import annotations
 
 import math
@@ -22,7 +22,7 @@ class Fixture:
     mirror: bool
 
     def to_px(self, x_m: float, y_m: float) -> tuple:
-        """Координати точки плану (м, від зовнішнього кута будівлі) у пікселях готового зображення."""
+        """Plan point coordinates (m, from the building's outer corner) in pixels of the final image."""
         w, h = SIZE_M
         x = (x_m + MARGIN_M) * PX_PER_M
         y = (y_m + MARGIN_M) * PX_PER_M
@@ -49,7 +49,7 @@ def _rect(img, x0, y0, x1, y1, thick=LINE_PX):
 
 
 def _double_wall(img, x0, y0, x1, y1):
-    """Перегородка 0.12 м: дві тонкі лінії з білим між ними (вертикальна або горизонтальна)."""
+    """0.12 m partition: two thin lines with white between them (vertical or horizontal)."""
     _rect(img, x0, y0, x1, y1)
 
 
@@ -58,13 +58,13 @@ def _draw(img: np.ndarray) -> None:
     t = OUTER_WALL_M
     cv2.rectangle(img, _p(0, 0), _p(w, h), 0, -1)
     cv2.rectangle(img, _p(t, t), _p(w - t, h - t), 255, -1)
-    # вертикальна перегородка між вітальнею й кухнею/ванною, двері внизу (6.0..6.9)
+    # vertical partition between the living room and kitchen/bathroom, door at the bottom (6.0..6.9)
     _double_wall(img, 5.0, t, 5.12, 6.0)
     _double_wall(img, 5.0, 6.9, 5.12, h - t)
-    # горизонтальна перегородка кухня | ванна, двері 5.3..6.1
+    # horizontal partition kitchen | bathroom, door 5.3..6.1
     _double_wall(img, 5.12, 3.5, 5.3, 3.62)
     _double_wall(img, 6.1, 3.5, w - t, 3.62)
-    # кухонні столи вздовж правої стіни: 4 комірки, третя заштрихована
+    # kitchen counters along the right wall: 4 cells, the third one hatched
     for i in range(4):
         y0 = 0.5 + i * 0.6
         _rect(img, w - t - 0.6, y0, w - t, y0 + 0.6)
@@ -72,12 +72,12 @@ def _draw(img: np.ndarray) -> None:
             for k in range(0, 60, 6):
                 a = _p(w - t - 0.6, y0)
                 cv2.line(img, (a[0] + k, a[1]), (a[0], a[1] + k), 0, 1)
-    # ванна вздовж нижньої стіни: зовнішній прямокутник + внутрішній з заокругленням
+    # bathtub along the bottom wall: outer rectangle + rounded inner one
     _rect(img, 6.8, 6.9, w - t, h - t)
     _rect(img, 6.9, 7.0, w - t - 0.1, h - t - 0.08, 1)
-    # унітаз
+    # toilet
     cv2.ellipse(img, _p(5.7, 4.1), (14, 20), 0, 0, 360, 0, LINE_PX)
-    # вбудована шафа у верхньому лівому куті вітальні: дві комірки
+    # built-in wardrobe in the top-left corner of the living room: two cells
     _rect(img, t, t, t + 0.6, t + 0.6)
     _rect(img, t + 0.6, t, t + 1.2, t + 0.6)
 

@@ -1,4 +1,4 @@
-"""Домінантні кути креслення (mod pi/2): основний + діагональні «крила»."""
+"""Dominant drawing angles (mod pi/2): the main one plus diagonal "wings"."""
 from __future__ import annotations
 
 import numpy as np
@@ -11,13 +11,13 @@ _QUARTER = np.pi / 2
 
 
 def angle_distance(a: float, b: float) -> float:
-    """Найменша відстань між кутами за модулем pi/2, рад, [0, pi/4]."""
+    """Smallest distance between angles modulo pi/2, rad, [0, pi/4]."""
     d = abs(a - b) % _QUARTER
     return float(min(d, _QUARTER - d))
 
 
 def _fold(a: np.ndarray) -> np.ndarray:
-    """Кут у (-pi/4, pi/4]."""
+    """Angle in (-pi/4, pi/4]."""
     f = np.mod(a + np.pi / 4, _QUARTER) - np.pi / 4
     return np.where(f <= -np.pi / 4 + 1e-12, f + _QUARTER, f)
 
@@ -27,7 +27,7 @@ def _signed_diff(a: np.ndarray, b: float) -> np.ndarray:
 
 
 def dominant_angles(segments: np.ndarray, scale: Scale, max_angles: int = 4) -> list:
-    """Кути в (-pi/4, pi/4], за спаданням ваги (сумарна довжина)."""
+    """Angles in (-pi/4, pi/4], by descending weight (total length)."""
     if len(segments) == 0:
         return []
     length = seg_length(segments)
@@ -44,7 +44,7 @@ def dominant_angles(segments: np.ndarray, scale: Scale, max_angles: int = 4) -> 
     found = []
     for _ in range(max_angles):
         h = hist.copy()
-        # придушені біни: усі, що потрапили в вікна знайдених піків
+        # suppressed bins: all that fall inside the windows of found peaks
         for peak, _ in found:
             h[np.abs(_signed_diff(centers, peak)) <= 2 * win] = 0
         if h.max() <= 0:

@@ -5,22 +5,22 @@ import type { Region } from "./types";
 export interface RgbImage {
   width: number;
   height: number;
-  /** RGB, 3 байти на піксель. */
+  /** RGB, 3 bytes per pixel. */
   data: Uint8Array;
 }
 
 export interface PlanSource {
   kind: "pdf" | "image";
-  /** Фізичний розмір сторінки в мм (для PDF) або null. */
+  /** Physical page size in mm (for PDF) or null. */
   pageMm: { w: number; h: number } | null;
-  /** Розмір «базового» зображення в px, відносно якого задано Region. */
+  /** Size in px of the base image that Region is relative to. */
   baseW: number;
   baseH: number;
-  /** Рендер області з заданою кількістю px на метр реального світу (за масштабом креслення). */
+  /** Renders a region at the given px per real-world metre (using the drawing scale). */
   render(region: Region | null, pxPerMeter: number, paperScale: number, imageNativePxPerM?: number): Promise<RgbImage>;
-  /** Невелике превʼю всієї сторінки. */
+  /** Small preview of the whole page. */
   preview(maxSide: number): Promise<Buffer>;
-  /** px/м при виводі в «базовому» масштабі 1:1 (для зображень з відомим DPI). */
+  /** px/m when output at the base 1:1 scale (for images with a known DPI). */
   nativePxPerMeter(paperScale: number, dpi?: number): number | null;
 }
 
@@ -62,7 +62,7 @@ function openPdf(buf: Buffer): PlanSource {
     baseW: wPt,
     baseH: hPt,
     async render(region, pxPerMeter, paperScale) {
-      // 1 pt = 25.4/72 мм на папері = 25.4/72/1000 * paperScale м у реальності
+      // 1 pt = 25.4/72 mm on paper = 25.4/72/1000 * paperScale m in reality
       const mPerPt = (PT_TO_MM / 1000) * paperScale;
       return renderScale(pxPerMeter * mPerPt, region);
     },
@@ -87,7 +87,7 @@ async function openImage(buf: Buffer): Promise<PlanSource> {
     baseW,
     baseH,
     async render(region, pxPerMeter, paperScale, imageNativePxPerM) {
-      // поточний px/м вихідного зображення: заданий явно або з DPI
+      // current px/m of the source image: given explicitly or from DPI
       const cur = imageNativePxPerM ?? (meta.density ? ((meta.density / 25.4) * 1000) / paperScale : null);
       let img = sharp(buf).rotate().removeAlpha().toColourspace("srgb");
       let width = baseW;
@@ -112,7 +112,7 @@ async function openImage(buf: Buffer): Promise<PlanSource> {
     nativePxPerMeter(paperScale, dpi) {
       const d = dpi ?? meta.density;
       if (!d) return null;
-      // px/мм на папері = dpi/25.4; у реальності мм*paperScale
+      // px/mm on paper = dpi/25.4; in reality mm*paperScale
       return ((d / 25.4) * 1000) / paperScale;
     },
   };

@@ -1,4 +1,4 @@
-"""Заливка кімнат: меблі й текст, прикріплені до стін, переходять у кімнату; смуги перегородок лишаються білими."""
+"""Room fill: furniture and text attached to walls join the room; partition bands stay white."""
 from __future__ import annotations
 
 import cv2
@@ -13,14 +13,14 @@ def _kernel(size: int) -> np.ndarray:
 
 
 def core_walls(wall_mask: np.ndarray, band_mask: np.ndarray, scale: Scale) -> np.ndarray:
-    """Справжні стіни: товсті структури (відкриття зрізає тонкі контури меблів) плюс смуги перегородок."""
+    """Real walls: thick structures (opening strips thin furniture outlines) plus partition bands."""
     size = max(3, scale.px(C.STRUCTURAL_THICK_M))
     thick = cv2.morphologyEx(wall_mask.astype(np.uint8), cv2.MORPH_OPEN, _kernel(size))
     return ((thick > 0) | (band_mask > 0)).astype(np.uint8)
 
 
 def reclaim_furniture(rooms: RoomMap, wall_mask: np.ndarray, band_mask: np.ndarray, scale: Scale) -> RoomMap:
-    """Піксельні контури меблів, що торкаються кімнати, віддаємо найближчій кімнаті; стіни й смуги не чіпаємо."""
+    """Furniture outline pixels touching a room go to the nearest room; walls and bands are left alone."""
     core = core_walls(wall_mask, band_mask, scale)
     furniture = (wall_mask > 0) & (core == 0) & (~rooms.exterior)
     reach = max(1, scale.px(C.FURNITURE_FILL_M))
@@ -39,7 +39,7 @@ def reclaim_furniture(rooms: RoomMap, wall_mask: np.ndarray, band_mask: np.ndarr
 
 
 def fill_holes(rooms: RoomMap, scale: Scale) -> RoomMap:
-    """Замкнені «дірки» в кімнаті (шахта, ванна в обведенні) — меблі; зафарбовуємо, якщо вони малі."""
+    """Closed "holes" in a room (shaft, outlined bathtub) are furniture; paint them if they are small."""
     labels = rooms.labels
     count, components, stats, _ = cv2.connectedComponentsWithStats(
         (labels == 0).astype(np.uint8), connectivity=4,

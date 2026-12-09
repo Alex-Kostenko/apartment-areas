@@ -162,7 +162,6 @@ export default function ImageViewer({ src, alt, onClose, text }: ImageViewerProp
           zoomAt(2, e.clientX - r.left, e.clientY - r.top);
         }}
       >
-        {/* eslint-disable-next-line @next/next/no-img-element */}
         <img
           ref={imgRef}
           src={src}

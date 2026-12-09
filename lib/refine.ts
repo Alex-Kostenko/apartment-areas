@@ -4,84 +4,84 @@ import { fwd, inv } from "./rotate";
 import { dilate, edtSq, erode, label, open, close } from "./morph";
 
 /**
- * Другий прохід: уточнює маски квартир на роздільності відображення (~1.4 см/px замість 2.5 см у «геометрії»).
+ * Second pass: refines apartment masks at display resolution (~1.4 cm/px instead of 2.5 cm in the geometry pass).
  *
- * Топологію (які приміщення — одна квартира) дає грубий прохід, а межу заливки тут беремо з самого скану:
- *  1. «конструктивні стіни» S = великі зв'язні лінії, закриті на ширину порожнини подвійної лінії й очищені від тонких ліній;
- *  2. стіна квартири = піксель S, що або близько до «чужого» простору (сусід, сходи, вулиця), або розділяє дві кімнати
- *     цієї ж квартири; решта S (штриховані стільниці, ванни, стовпи) — меблі;
- *  3. заливка = усе, до чого можна дійти від ядра квартири, не перетинаючи стіну й чужі вузли.
+ * The coarse pass gives the topology (which rooms form one apartment); the fill boundary here comes from the scan itself:
+ *  1. structural walls S = large connected lines, closed over the double-line cavity width and cleared of thin lines;
+ *  2. apartment wall = an S pixel that is either close to foreign space (neighbour, stairs, street) or separates two rooms
+ *     of the same apartment; the rest of S (hatched worktops, bathtubs, columns) is furniture;
+ *  3. fill = everything reachable from the apartment core without crossing a wall or foreign nodes.
  */
 
 const WALL_MIN_EXT_M = 1.6;
 const WALL_CLOSE_M = 0.2;
 const WALL_OPEN_M = 0.032;
-/** Закриття розривів лінії стіни при пошуку чорнила перегородки. */
+/** Closes wall-line gaps when looking for partition ink. */
 const WALL_INK_CLOSE_M = 0.03;
-/** Лінії чорнила тонші за це — меблі, а не перегородка. */
+/** Ink lines thinner than this are furniture, not a partition. */
 const LINE_MIN_THICK_M = 0.03;
 const LINE_MAX_THICK_M = 0.2;
 const THIN_WALL_M = 0.26;
 const LINE_GAP_M = 0.16;
-/** Подвійна лінія стіни: довжина, товщина лінії, порожнина між лініями, відстань до зафарбованих ділянок по боках. */
+/** Double wall line: length, line thickness, cavity between the lines, distance to painted areas on either side. */
 const WALL_PAIR_MIN_LEN_M = 1.2;
-/** Короткий відрізок перегородки (відгалуження, «Г»-подібний кінець) беремо, лише якщо він торкається довгої. */
+/** A short partition segment (branch, L-shaped end) is taken only if it touches a long one. */
 const WALL_PAIR_SHORT_LEN_M = 0.4;
 const WALL_PAIR_TOUCH_M = 0.06;
 const WALL_PAIR_LINE_M = 0.08;
-/** Лінії тонших контурів (ванни, шафи) за це — не стіна. */
+/** Outline lines (bathtubs, wardrobes) thinner than this are not walls. */
 const WALL_PAIR_LINE_MIN_M = 0.04;
-/** Смуга стіни: найбільша товщина (вікна ширші) і мінімальна заповненість рамки. */
+/** Wall band: maximum thickness (windows are wider) and minimum box fill ratio. */
 const WALL_PAIR_MAX_WIDTH_M = 0.34;
 const WALL_PAIR_MIN_FILL = 0.5;
 const WALL_PAIR_GAP_MIN_M = 0.055;
 const WALL_PAIR_GAP_MAX_M = 0.16;
 const WALL_PAIR_SIDE_M = 0.25;
 const WALL_PAIR_FILL_M = 0.05;
-/** Більше ліній поспіль — не стіна, а віконний символ. */
+/** More lines in a row than this is a window symbol, not a wall. */
 const WALL_PAIR_MAX_LINES = 3;
 const LINE_MERGE_M = 0.1;
 const LINE_SUPPORT_REACH_M = 0.15;
-/** Клапоть ядра менший за (сторона)² і ближчий за NICHE_NEAR_M до чужого простору — ніша вікна. */
+/** A core patch smaller than (side)² and closer than NICHE_NEAR_M to foreign space is a window niche. */
 const NICHE_MAX_SIDE_M = 1.2;
 const NICHE_NEAR_M = 0.3;
-/** Ніша — вузька смужка: її півтовщина не більша за це. */
+/** A niche is a narrow strip: its half-thickness is at most this. */
 const NICHE_MAX_HALF_M = 0.1;
 const NICHE_LINE_MIN_M = 0.015;
 const NICHE_LINE_GAP_M = 0.1;
 const LINE_MIN_LEN_M = 0.8;
-/** Піксель S ближче за це до чужого простору — стіна (типова товщина стіни ≤ 0.36 м, під стільницею теж). */
+/** An S pixel closer than this to foreign space is a wall (typical wall thickness ≤ 0.36 m, also under a worktop). */
 const WALL_THICKNESS_M = 0.36;
-/** Товста стіна без меблів: сума відстаней до чужого й до власного простору. */
+/** Thick wall without furniture: sum of distances to foreign and own space. */
 const THICK_WALL_M = 0.6;
-/** Перегородка між двома кімнатами квартири: власний простір по обидва боки в межах цієї відстані. */
+/** Partition between two rooms of an apartment: own space on both sides within this distance. */
 const PARTITION_M = 0.45;
-/** Ореол навколо ядра квартири (товщина ліній-кордонів), який завжди зафарбовуємо. */
+/** Halo around the apartment core (border line thickness) that is always painted. */
 const HALO_M = 0.07;
-/** Кластер «меблів/кишень» має торкатися ядра ближче за це... */
+/** A furniture/pocket cluster must touch the core closer than this... */
 const ATTACH_M = 0.12;
-/** ...і бути меншим за це (більші — сходи, майданчики, сусідні ділянки). */
+/** ...and be smaller than this (larger ones are stairs, landings, neighbouring areas). */
 const MAX_CLUSTER_M2 = 4;
-/** Кластер більший за це має щільно прилягати до квартири (меблі/коридор — довгим боком, марш сходів — вузьким місцем). */
+/** A cluster larger than this must fit tightly against the apartment (furniture/corridor along a long side, a stair flight only at a narrow point). */
 const BIG_CLUSTER_M2 = 2.5;
 const MIN_CONTACT_FRACTION = 0.07;
 const CROP_MARGIN_M = 1.4;
 const SMOOTH_M = 0.015;
-/** Прорізи до цієї ширини (двері, вікна) закриваються, коли визначаємо оболонку будівлі. */
+/** Openings up to this width (doors, windows) are closed when determining the building envelope. */
 const SEAL_M = 0.65;
-/** Закриваємо невеликі розриви рам, щоб відновити внутрішній простір, помічений як вулиця. */
+/** Close small frame gaps to recover interior space marked as street. */
 const EXTERIOR_LEAK_SEAL_M = 0.5;
-/** Ненадійне ядро не може заходити глибше за це в товщу зовнішньої стіни (вікна з тонкими рамами). */
+/** An unreliable core may not reach deeper than this into the exterior wall (windows with thin frames). */
 const WEAK_WALL_BAND_M = 0.26;
-/** Якщо «вулицею» виявилась більша частка ядра — квартира справді відкрита, оболонку не застосовуємо. */
+/** If a larger share of the core turned out to be street, the apartment really is open and the envelope is not applied. */
 const MAX_OUTSIDE_SHARE = 0.3;
-/** Межа з чужим простором іде на цю відстань углиб стіни: еталонне фарбування захоплює внутрішню лінію стіни. */
+/** The boundary with foreign space goes this far into the wall: the reference colouring includes the inner wall line. */
 const OUTSET_M = 0.025;
-/** Скільки можна добудувати до перетину двох підтверджених прямих. */
+/** How far a fill may be extended to the intersection of two confirmed lines. */
 const CORNER_REACH_M = 0.52;
 const CORNER_EDGE_M = 0.36;
 const CORNER_EDGE_TOLERANCE_M = 0.03;
-/** Перегородка: смуга стіни тонша за це й довша за PART_MIN_LEN_M (меблі товщі, тож не потрапляють). */
+/** Partition: a wall band thinner than this and longer than PART_MIN_LEN_M (furniture is thicker, so it is not included). */
 const HOLE_MAX_M2 = 3;
 const HOLE_MIN_M2 = 0.25;
 const FURNITURE_FILL_M = 0.2;
@@ -90,30 +90,30 @@ const PART_MAX_THICK_M = 0.3;
 const PART_MIN_LEN_M = 1.0;
 
 export interface RefineInput {
-  /** Кадр у роздільності відображення. */
+  /** Frame at display resolution. */
   disp: RgbImage;
-  /** Розмір і масштаб грубої сітки (px, px/м). */
+  /** Size and scale of the coarse grid (px, px/m). */
   gw: number;
   gh: number;
   G: number;
-  /** Грубі «ядра» квартир (вузли приміщень + приєднані комірки): індекс квартири або -1. */
+  /** Coarse apartment cores (room nodes + attached cells): apartment index or -1. */
   baseOwner: Int16Array;
-  /** Усі вузли-приміщення грубої сітки (1 = піксель у якомусь вузлі, зокрема чужому, сходах, вулиці). */
+  /** All room nodes of the coarse grid (1 = pixel in some node, including foreign ones, stairs, street). */
   nodeMask: Uint8Array;
-  /** Грубі вузли, виключені як вулиця через зв’язок із краєм кадру. */
+  /** Coarse nodes excluded as street because they connect to the frame edge. */
   exteriorMask?: Uint8Array;
-  /** Номер кімнати (позиція вузла в списку кімнат квартири) на піксель ядра; -1 = приєднана комірка без вузла. */
+  /** Room number per core pixel (node position in the apartment's room list); -1 = attached cell without a node. */
   roomIdx: Int16Array;
-  /** Кількість кімнат-вузлів кожної квартири (індекс «приєднаної комірки» = цьому числу). */
+  /** Number of room nodes per apartment (the attached-cell index equals this number). */
   roomsOf: number[];
-  /** Квартири з ненадійним ядром (вузол, вирізаний із «зовнішнього простору»): для них перевіряємо оболонку будівлі. */
+  /** Apartments with an unreliable core (a node carved out of exterior space): the building envelope is checked for them. */
   weakCore: boolean[];
-  /** Сходи (груба сітка) — ніколи не фарбуються. */
+  /** Stairs (coarse grid) are never painted. */
   stairMask: Uint8Array;
   count: number;
-  /** Залишковий кут стін у повернутому кадрі, лише для подвійних ліній. */
+  /** Residual wall angle in a rotated frame, for double lines only. */
   pairAngle?: number;
-  /** Кути діагональних крил в основному кадрі: перегородки вздовж них шукаємо й у повернутій системі. */
+  /** Diagonal wing angles in the main frame: partitions along them are also searched in the rotated system. */
   wingAngles?: number[];
 }
 
@@ -124,7 +124,7 @@ interface Crop {
   h: number;
 }
 
-/** Структура «стін»: великі лінії, закриті на ширину порожнини подвійної лінії; тонкі лінії (меблі, текст) відпадають. */
+/** Wall structure: large lines closed over the double-line cavity width; thin lines (furniture, text) drop out. */
 function structuralWalls(ink: Uint8Array, c: Crop, px: (m: number) => number): Uint8Array {
   const lab = label(ink, c.w, c.h, 1);
   const minExt = px(WALL_MIN_EXT_M);
@@ -140,7 +140,7 @@ function structuralWalls(ink: Uint8Array, c: Crop, px: (m: number) => number): U
   return open(close(walls, c.w, c.h, px(WALL_CLOSE_M)), c.w, c.h, px(WALL_OPEN_M));
 }
 
-/** Довжина неперервного відрізка маски через піксель уздовж x (dir=x) або y. */
+/** Length of the continuous mask run through a pixel along x (dir=x) or y. */
 function runLengths(m: Uint8Array, c: Crop, dir: "x" | "y"): Uint16Array {
   const out = new Uint16Array(m.length);
   const outer = dir === "x" ? c.h : c.w, inner = dir === "x" ? c.w : c.h;
@@ -159,7 +159,7 @@ function runLengths(m: Uint8Array, c: Crop, dir: "x" | "y"): Uint16Array {
   return out;
 }
 
-/** Тонкі довгі смуги стін (внутрішні перегородки) + їхні вузли примикання. */
+/** Thin long wall bands (internal partitions) + their junction nodes. */
 function partitions(S: Uint8Array, c: Crop, px: (m: number) => number): Uint8Array {
   const rx = runLengths(S, c, "x"), ry = runLengths(S, c, "y");
   const T = px(PART_MAX_THICK_M), L = px(PART_MIN_LEN_M);
@@ -173,7 +173,7 @@ function partitions(S: Uint8Array, c: Crop, px: (m: number) => number): Uint8Arr
   return core;
 }
 
-/** Пікселі, досяжні від краю вирізки, не перетинаючи стін (прорізи до 2r закриті), — «вулиця». */
+/** Pixels reachable from the crop edge without crossing walls (openings up to 2r closed) are street. */
 function outsideOfEnvelope(S: Uint8Array, c: Crop, r: number): Uint8Array {
   const sealed = close(S, c.w, c.h, r);
   const lab = label(sealed, c.w, c.h, 0);
@@ -187,7 +187,7 @@ function outsideOfEnvelope(S: Uint8Array, c: Crop, r: number): Uint8Array {
   return out;
 }
 
-/** Для кожного піксела: чи є «власний простір» по обидва боки (←→ або ↑↓) у межах R px. */
+/** For each pixel: whether there is own space on both sides (←→ or ↑↓) within R px. */
 function betweenOwn(own: Uint8Array, c: Crop, R: number): Uint8Array {
   const near = (dir: "x" | "y"): [Uint8Array, Uint8Array] => {
     const a = new Uint8Array(own.length), b = new Uint8Array(own.length);
@@ -208,8 +208,8 @@ function betweenOwn(own: Uint8Array, c: Crop, R: number): Uint8Array {
 }
 
 /**
- * Зв'язні частини заливки, що містять ядро квартири. Найбільша лишається завжди; менші відірвані шматки, що торкаються
- * чужого простору (вулиця, сусід, сходи), — це «протікання» грубого контуру за стіну, їх відкидаємо.
+ * Connected parts of the fill that contain the apartment core. The largest always stays; smaller detached pieces touching
+ * foreign space (street, neighbour, stairs) are the coarse outline leaking past a wall and are discarded.
  */
 function keepComponents(mask: Uint8Array, core: Uint8Array, nearForeign: Uint8Array, c: Crop): { lab: ReturnType<typeof label>; keep: Uint8Array } {
   const lab = label(mask, c.w, c.h, 1);
@@ -227,8 +227,8 @@ function keepComponents(mask: Uint8Array, core: Uint8Array, nearForeign: Uint8Ar
   return { lab, keep };
 }
 
-/** Заповнює вузькі смуги зі стільницями й сантехнікою між ділянками тієї ж квартири.
- * Спільні зони розривають смугу, а конструктивні перегородки лишаються видимими. */
+/** Fills narrow strips with worktops and fixtures between areas of the same apartment.
+ * Common areas break the strip, and structural partitions stay visible. */
 function fillFixtureGaps(
   kept: Uint8Array, before: Uint8Array, nearForeign: Uint8Array, part: Uint8Array, c: Crop, maxGap: number,
 ): void {
@@ -255,7 +255,7 @@ function fillFixtureGaps(
   }
 }
 
-/** Повертає внутрішні ділянки, які на грубій сітці з'єдналися з вулицею крізь раму. */
+/** Restores interior areas that connected to the street through a frame on the coarse grid. */
 function recoverExteriorLeak(
   own: Uint8Array, foreign: Uint8Array, exterior: Uint8Array, walls: Uint8Array, c: Crop, radius: number, P: number,
 ): void {
@@ -282,7 +282,7 @@ function recoverExteriorLeak(
   }
 }
 
-/** Відновлює опуклий прямий кут за довгими горизонтальною і вертикальною межами заливки. */
+/** Restores a convex right angle from long horizontal and vertical fill boundaries. */
 function squareCorners(
   mask: Uint8Array, foreign: Uint8Array, exterior: Uint8Array, own: Uint8Array, c: Crop,
   distance: Float32Array, reach: number, run: number, tolerance: number,
@@ -326,7 +326,7 @@ function squareCorners(
   }
 }
 
-/** Замкнені прямокутні секції меблів знаходимо за тонкими лініями оригіналу. */
+/** Closed rectangular furniture sections are found from the original's thin lines. */
 function rectangularFixtures(
   ink: Uint8Array, kept: Uint8Array, foreign: Uint8Array, c: Crop, px: (m: number) => number,
 ): { fixture: Uint8Array; outlines: Uint8Array } {
@@ -359,7 +359,7 @@ function rectangularFixtures(
   return { fixture, outlines };
 }
 
-/** Відновлює замкнену секцію меблів, яка частково потрапила до грубої маски вулиці. */
+/** Restores a closed furniture section that partly fell into the coarse street mask. */
 function recoverCornerFixtures(
   ink: Uint8Array, kept: Uint8Array, exterior: Uint8Array, foreign: Uint8Array,
   c: Crop, px: (m: number) => number,
@@ -418,11 +418,11 @@ function bridgeInkRuns(mask: Uint8Array, c: Crop, horizontal: boolean, gap: numb
 }
 
 /**
- * Внутрішні перегородки (між кімнатами тієї ж квартири), які лишаємо вузькою білою смугою, як в еталоні:
- *  - довгі прямі товсті чорні лінії, що хоча б на третину збігаються з перегородкою-кандидатом (короткі розриви скану
- *    не рвуть лінію), — лише сама лінія;
- *  - тонка стіна (лінія + порожнина ≤ THIN_WALL_M) — вся смуга.
- * Тонкі лінії меблів, стільниці та порожнини товстіших стін фарбуються разом із кімнатою.
+ * Internal partitions (between rooms of the same apartment) that are left as a narrow white strip, as in the reference:
+ *  - long straight thick black lines overlapping a candidate partition by at least a third (short scan gaps
+ *    do not break the line): only the line itself;
+ *  - a thin wall (line + cavity ≤ THIN_WALL_M): the whole strip.
+ * Thin furniture lines, worktops and cavities of thicker walls are painted with the room.
  */
 function partitionLines(
   S: Uint8Array, ink: Uint8Array, part: Uint8Array, between: Uint8Array, foreign: Uint8Array, c: Crop, px: (m: number) => number,
@@ -432,7 +432,7 @@ function partitionLines(
   const minLen = px(LINE_MIN_LEN_M), maxThick = px(LINE_MAX_THICK_M), gap = px(LINE_GAP_M);
   const support = new Uint8Array(S.length);
   for (let p = 0; p < support.length; p++) support[p] = (part[p] || between[p]) && !foreign[p] ? 1 : 0;
-  // подвійна лінія: кандидатом може бути лише одна з двох ліній, тож підтримку беремо з околу
+  // double line: only one of the two lines may be a candidate, so support is taken from the neighbourhood
   const supportNear = dilate(support, c.w, c.h, px(LINE_SUPPORT_REACH_M));
   for (const horizontal of [true, false]) {
     const along = bridgeInkRuns(thick, c, horizontal, gap);
@@ -454,7 +454,7 @@ function partitionLines(
       }
     }
   }
-  // тонка перегородка (лінія + порожнина) — вся смуга біла; товстіша стіна — лише чорна лінія
+  // thin partition (line + cavity): the whole strip is white; a thicker wall: only the black line
   const wall = new Uint8Array(S.length);
   for (let p = 0; p < wall.length; p++) wall[p] = S[p] && support[p] ? 1 : 0;
   const wx = runLengths(bridgeInkRuns(wall, c, true, gap), c, "x");
@@ -464,15 +464,15 @@ function partitionLines(
     if (!wall[p]) continue;
     if ((wx[p] <= thinMax && wy[p] >= minLen) || (wy[p] <= thinMax && wx[p] >= minLen)) line[p] = 1;
   }
-  // подвійні лінії й розриви скану зливаємо в одну смугу
+  // double lines and scan gaps are merged into one strip
   const merged = close(line, c.w, c.h, px(LINE_MERGE_M));
   for (let p = 0; p < merged.length; p++) if (foreign[p]) merged[p] = 0;
   return merged;
 }
 
 /**
- * Дрібні відокремлені клаптики «ядра» біля чужого простору — ніші вікон у товщі зовнішньої стіни, які груба сітка
- * зарахувала до кімнати. Їх відсікає тонка чорна лінія внутрішньої межі стіни, тож у заливку вони не входять.
+ * Small detached core patches near foreign space are window niches in the exterior wall that the coarse grid
+ * assigned to a room. The thin black line of the wall's inner edge cuts them off, so they are not part of the fill.
  */
 function dropNicheSpecks(own: Uint8Array, foreign: Uint8Array, ink: Uint8Array, c: Crop, px: (m: number) => number): void {
   const lines = close(open(ink, c.w, c.h, px(NICHE_LINE_MIN_M)), c.w, c.h, px(NICHE_LINE_GAP_M));
@@ -494,9 +494,9 @@ function dropNicheSpecks(own: Uint8Array, foreign: Uint8Array, ink: Uint8Array, 
 }
 
 /**
- * Подвійна лінія стіни між двома зафарбованими ділянками (санвузол | кухня, кімната | кімната), у будь-якій орієнтації
- * й дзеркально: дві довгі тонкі паралельні лінії з вузькою порожниною між ними. Вся смуга від першої лінії до другої
- * лишається білою — як перестінок в еталоні. Ванни й шафи не потрапляють, бо їхні контури коротші за стіну.
+ * Double wall line between two painted areas (WC | kitchen, room | room), in any orientation
+ * and mirrored: two long thin parallel lines with a narrow cavity between them. The whole strip from the first line to the second
+ * stays white, like the partition in the reference. Bathtubs and wardrobes are not included because their outlines are shorter than a wall.
  */
 export function doubleLineWalls(
   ink: Uint8Array, kept: Uint8Array, foreign: Uint8Array, c: Crop, px: (m: number) => number,
@@ -581,7 +581,7 @@ function pairBands(
   return out;
 }
 
-/** Віконна рама: дві зовнішні лінії, бічні одвірки та паралельні рейки всередині. */
+/** Window frame: two outer lines, side jambs and parallel rails inside. */
 export function windowBands(
   ink: Uint8Array, kept: Uint8Array, _foreign: Uint8Array, c: Crop, px: (m: number) => number,
 ): Uint8Array {
@@ -696,7 +696,7 @@ export function windowBands(
   return result;
 }
 
-/** Парні комірки біля великої ніші. Обидві належать підлозі з боку квартири. */
+/** Paired cells next to a large niche. Both belong to the floor on the apartment side. */
 export function pairedBays(
   ink: Uint8Array, kept: Uint8Array, blocked: Uint8Array, c: Crop, px: (m: number) => number,
 ): Uint8Array {
@@ -774,7 +774,7 @@ export function pairedBays(
   return result;
 }
 
-/** Видовжена секція меблів біля коротшої комірки уздовж стіни. */
+/** Elongated furniture section next to a shorter cell along a wall. */
 export function elongatedBayInteriors(
   ink: Uint8Array, kept: Uint8Array, foreign: Uint8Array, c: Crop, px: (m: number) => number,
 ): Uint8Array {
@@ -842,7 +842,7 @@ export function elongatedBayInteriors(
   return result;
 }
 
-/** Вирівнює локальні контури, зберігаючи ядра кімнат і підписи в початковій системі координат. */
+/** Straightens local outlines while keeping room cores and labels in the original coordinate system. */
 function deskewMask(
   ink: Uint8Array, kept: Uint8Array, foreign: Uint8Array, c: Crop, px: (m: number) => number, angle: number,
   detect: typeof doubleLineWalls,
@@ -871,7 +871,7 @@ function deskewMask(
   return wall;
 }
 
-/** Повертає карту власників (індекс квартири або -1) у роздільності `disp`. */
+/** Returns the owner map (apartment index or -1) at `disp` resolution. */
 export function refineOwners(inp: RefineInput): RefineOutput {
   const { disp, gw, gh, G, baseOwner, nodeMask, exteriorMask, weakCore, stairMask, roomIdx, roomsOf, count, pairAngle = 0, wingAngles = [] } = inp;
   const W = disp.width, H = disp.height;
@@ -929,13 +929,13 @@ export function refineOwners(inp: RefineInput): RefineOutput {
     if (!weakCore[i] && exterior.some(Boolean)) {
       recoverExteriorLeak(own, foreign, exterior, S, c, px(EXTERIOR_LEAK_SEAL_M), P);
     }
-    // ненадійне ядро за межами оболонки будівлі (грубий контур «протік» за стіну) — чужий простір
+    // an unreliable core outside the building envelope (the coarse outline leaked past a wall) is foreign space
     if (weakCore[i]) {
       const outside = outsideOfEnvelope(S, c, px(SEAL_M));
       let ownN = 0, ownOut = 0;
       for (let p = 0; p < n; p++) if (own[p]) { ownN++; if (outside[p]) ownOut++; }
       if (ownOut > 0 && ownOut < MAX_OUTSIDE_SHARE * ownN) {
-        // і не глибше за WEAK_WALL_BAND_M у товщі зовнішньої стіни (вікна з тонкими рамами не потрапляють у S)
+        // and no deeper than WEAK_WALL_BAND_M into the exterior wall (windows with thin frames are not in S)
         const dOut = edtSq(outside, c.w, c.h), band = px(WEAK_WALL_BAND_M) ** 2;
         for (let p = 0; p < n; p++) {
           if (outside[p]) { own[p] = 0; foreign[p] = 1; }
@@ -951,9 +951,9 @@ export function refineOwners(inp: RefineInput): RefineOutput {
     const halo = dilate(own, c.w, c.h, px(HALO_M));
     const attach = dilate(own, c.w, c.h, px(ATTACH_M));
     const nearForeign = dilate(foreign, c.w, c.h, 2);
-    // ядро (груба сітка) теж може заходити в товщу зовнішньої стіни: вікна-ніші, грубий контур квартири з відкритим боком
-    // внутрішні перегородки (між кімнатами тієї ж квартири) виключаємо лише по справжній лінії чорнила: порожнина між
-    // подвійними лініями — частина кімнат і фарбується (так само, як в еталоні); біля чужого простору — вся стіна
+    // the core (coarse grid) may also reach into the exterior wall: window niches, the coarse outline of an open-sided apartment
+    // internal partitions (between rooms of the same apartment) are excluded only along the actual ink line: the cavity between
+    // double lines is part of the rooms and is painted (as in the reference); next to foreign space, the whole wall
     const wallInk = close(S.map((v, p) => (v && ink[p] ? 1 : 0)), c.w, c.h, px(WALL_INK_CLOSE_M));
     const wallOf = (p: number) =>
       S[p] === 1 &&
@@ -962,7 +962,7 @@ export function refineOwners(inp: RefineInput): RefineOutput {
         ((part[p] === 1 || (!own[p] && between[p] === 1)) && wallInk[p] === 1));
     const free = new Uint8Array(n);
     for (let p = 0; p < n; p++) free[p] = foreign[p] || wallOf(p) ? 0 : 1;
-    // меблі, комірки, тонкі перегородки: кластери «вільних» пікселів поза ореолом ядра
+    // furniture, cells, thin partitions: clusters of free pixels outside the core halo
     const rest = new Uint8Array(n);
     for (let p = 0; p < n; p++) rest[p] = free[p] && !halo[p] ? 1 : 0;
     const cl = label(rest, c.w, c.h, 1);
@@ -993,15 +993,15 @@ export function refineOwners(inp: RefineInput): RefineOutput {
     const kept = new Uint8Array(n);
     for (let p = 0; p < n; p++) kept[p] = lab.labels[p] && ok.keep[lab.labels[p]] ? 1 : 0;
     const keptPre = new Uint8Array(kept);
-    // «бульбашки» між меблями (шахта, шафи) зливаємо в суцільну заливку, не заходячи в стіни й чужий простір
+    // bubbles between furniture (shaft, wardrobes) are merged into a solid fill without entering walls or foreign space
     const sealed = FURNITURE_FILL_M > 0 ? close(kept, c.w, c.h, px(FURNITURE_FILL_M)) : kept;
-    // порожнини подвійних ліній між двома ділянками квартири (кишені біля шафи, стільниці) — теж меблі, навіть біля чужого простору
+    // double-line cavities between two areas of an apartment (pockets by a wardrobe, worktops) are furniture too, even next to foreign space
     const bridged = betweenOwn(kept, c, px(FURNITURE_FILL_M));
     for (let p = 0; p < n; p++) {
       if (!sealed[p] || kept[p] || foreign[p] || (part[p] && wallInk[p])) continue;
       if (dF[p] > tw2 || (S[p] && bridged[p])) kept[p] = 1;
     }
-    // замкнені «дірки» (шахта, ванна, шафи в обведенні): не стіни й не чужий простір — меблі, зафарбовуємо
+    // closed holes (shaft, bathtub, outlined wardrobes): not walls and not foreign space, so furniture, painted
     const holes = label(kept, c.w, c.h, 0);
     const holeBad = new Uint8Array(holes.count + 1);
     for (let id = 1; id <= holes.count; id++) {
@@ -1027,8 +1027,8 @@ export function refineOwners(inp: RefineInput): RefineOutput {
       }
     }
     for (let p = 0; p < n; p++) if (pairs[p]) partition[p] = 1;
-    // Груба маска сходової клітки може накривати край цих замкнених комірок.
-    // Повертаємо лише їхній контур, підтверджений чорнилом і підлогою, без сусідніх квартир.
+    // The coarse stairwell mask may cover the edge of these closed cells.
+    // Only their outline confirmed by ink and floor is restored, without neighbouring apartments.
     const bays = pairAngle
       ? deskewMask(ink, kept, blockedBays, c, px, pairAngle, pairedBays)
       : pairedBays(ink, kept, blockedBays, c, px);
@@ -1058,7 +1058,7 @@ export function refineOwners(inp: RefineInput): RefineOutput {
           if (windows[p] || pairs[p] || (partition[p] && !bays[p] && !cabinetOutline)) wallPixels.push(q);
         }
       }
-    // Топологія кімнат задана ядрами. Стіни виключаємо після поділу, щоб малі розриви не створювали нових кімнат.
+    // Room topology is given by the cores. Walls are excluded after splitting so small gaps do not create new rooms.
     segCoarse[i] = splitRooms(i, owner, room, seedRoom, keptPre, c, W, P);
     for (const q of wallPixels) {
       owner[q] = -1;
@@ -1069,25 +1069,25 @@ export function refineOwners(inp: RefineInput): RefineOutput {
 }
 
 export interface RefineOutput {
-  /** індекс квартири на піксель кадру (роздільність відображення), -1 = ніхто */
+  /** apartment index per frame pixel (display resolution), -1 = none */
   owner: Int16Array;
-  /** індекс кімнати-сегмента всередині квартири, -1 = ніхто */
+  /** room segment index within the apartment, -1 = none */
   room: Int16Array;
-  /** Квартира, для якої підтверджено перегородку або віконну раму, або -1. */
+  /** Apartment for which a partition or window frame was confirmed, or -1. */
   cutWallOwner: Int16Array;
-  /** Підтверджені внутрішні пікселі меблів для злиття з повернутими блоками. */
+  /** Confirmed interior furniture pixels for merging with rotated blocks. */
   bayInterior: Uint8Array;
-  /** для кожної квартири й сегмента: індекс найбільш перекритої «грубої» кімнати (звідси підписи), -1 = немає */
+  /** for each apartment and segment: index of the most-overlapped coarse room (labels come from it), -1 = none */
   segCoarse: number[][];
 }
 
-/** Радіус «ядра кімнати»: заливка, розрізана дверима (до ~1 м), розпадається на кімнати. */
+/** Room core radius: a fill cut by doors (up to ~1 m) splits into rooms. */
 const ROOM_CORE_M = 0.45;
 const MIN_ROOM_CORE_M2 = 0.2;
 
 /**
- * Ділить заливку квартири на кімнати: насіння — ерозія заливки (дверні прорізи розривають зв'язок), далі кожен піксель
- * йде до найближчого за шляхом насіння. Межі кімнат — по дверних прорізах, меблі й ореол належать сусідній кімнаті.
+ * Splits an apartment fill into rooms: seeds are the eroded fill (door openings break connectivity), then each pixel
+ * goes to the seed nearest by path. Room borders follow door openings; furniture and halo belong to the adjacent room.
  */
 function splitRooms(apt: number, owner: Int16Array, room: Int16Array, seedRoom: Int16Array, seedMask: Uint8Array, c: Crop, W: number, P: number): number[] {
   const n = c.w * c.h;
@@ -1105,7 +1105,7 @@ function splitRooms(apt: number, owner: Int16Array, room: Int16Array, seedRoom: 
     seg[id] = coarse.length;
     coarse.push(-1);
   }
-  // найбільш перекрита груба кімната на сегмент
+  // most-overlapped coarse room per segment
   const votes = coarse.map(() => new Map<number, number>());
   for (let p = 0; p < n; p++) {
     const sg = seg[lab.labels[p]];
