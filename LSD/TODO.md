@@ -28,7 +28,7 @@ Real: `tests/test_regressions_example2.py` (probes on `samples/example2_input.pd
 - [x] **T5. The built-in wardrobe niche is not painted.** Tests: `[wardrobe*]`. Same change as T3 (corner cell between thick walls).
 - [ ] **T6. The apartment does not fall apart and its area is plausible after the fixes.**
   Test: `test_whole_flat_is_one_apartment_with_plausible_area`; metrics from `scripts/eval_example2.py`
-  (IoU ≥ 0.90, ≥14/15 areas) and `scripts/eval_example1.py`.
+  (IoU ≥ 0.90, ≥14/15 areas).
 
 ## example1 (modern drawing, `samples/example1_input.pdf`)
 Real probes: `tests/test_regressions_example1.py` (plan 1: `--region 0.45,0.055,0.40,0.415`,

@@ -1,7 +1,7 @@
 # Why this project uses an LSD-led floor-plan analyzer
 
 **Architecture decision and comparative evaluation**  
-Project: Apartment Areas · Repository snapshot: `06a73b4` · 8 December 2026
+Project: Apartment Areas · Measurements at snapshot `06a73b4` · 8 December 2026 · Example outputs updated 9 December 2026
 
 ## Executive decision
 
@@ -94,7 +94,7 @@ Both engines were run with OCR on the same two normalized page crops, using thei
 | Built-in TypeScript |       5.03% |       1.65% |     **3.34%** |           8 / 8 |
 | Python LSD-led      |       0.34% |       2.81% |     **1.58%** |           8 / 8 |
 
-The combined reduction is about **1.76 percentage points**, or **53% relative**. The TypeScript analyzer was closer on the second crop in this run. The LSD-led implementation performed better across both crops together and gave identical published totals for the verified repeat pairs. Crop-specific results also show why one global average should not replace inspection of outliers. The LSD values are rounded from the evaluator’s fractional-error outputs. [Reference CSV](https://github.com/Alex-Kostenko/apartment-areas/blob/06a73b4/results/refined/example1_input_areas.csv), [Python evaluator](https://github.com/Alex-Kostenko/apartment-areas/blob/06a73b4/LSD/scripts/eval_example1.py), [TypeScript CLI](https://github.com/Alex-Kostenko/apartment-areas/blob/06a73b4/scripts/analyze.ts).
+The combined reduction is about **1.76 percentage points**, or **53% relative**. The TypeScript analyzer was closer on the second crop in this run. The LSD-led implementation performed better across both crops together and gave identical published totals for the verified repeat pairs. Crop-specific results also show why one global average should not replace inspection of outliers. This is a one-off measurement at snapshot `06a73b4`; the Example 1 reference totals and evaluator are no longer part of the repository. [TypeScript CLI](https://github.com/Alex-Kostenko/apartment-areas/blob/06a73b4/scripts/analyze.ts).
 
 ### Example 2: whole-sheet area coverage and Python fill overlap
 
@@ -111,6 +111,22 @@ The Python fill IoU was **0.8475 raw** and **0.9194 after alignment**. The evalu
 
 On the full Example 1 sheet, four repeat groups received common totals of 104.08, 84.06, 81.84 and 63.79 m². On Example 2 the two verified trios received 60.19 and 81.89 m². The same group has the same underlying total; the overlay formats the number for display. Some stored reference totals differ within a verified repeat group, so enforcing equality can increase individual errors even as overall error falls. Across the 23 reference apartments used in the repeat experiment, full-sheet MAPE moved from **2.23% to 1.97%**. Ownership masks were checked pixel for pixel against their pre-consensus outputs. This is an area-consistency result, not a segmentation improvement attributable to repeat consensus.
 
+### Example outputs in `results/`
+
+The `results/` folder holds curated demo material. The raw CLI output used for the measurements above (CSV files, logs, overlays) was removed in `e7c6b67`. The numbers in this document refer to snapshot `06a73b4`, and the links above are pinned to it.
+
+| File | Content |
+| --- | --- |
+| [`example_1_result_python.png`](../results/example_1_result_python.png) | Example 1 coloured plan from the Python LSD-led engine |
+| [`example_1_result_ts.png`](../results/example_1_result_ts.png) | Example 1 coloured plan from the built-in TypeScript engine |
+| [`example_2_result_python.png`](../results/example_2_result_python.png) | Example 2 coloured plan from the Python LSD-led engine |
+| [`example_2_result_ts.png`](../results/example_2_result_ts.png) | Example 2 coloured plan from the built-in TypeScript engine |
+| [`example_1_demo.mp4`](../results/example_1_demo.mp4) | Screen recording of the site analysing `samples/example1_input.pdf` |
+| [`example_2_demo.mp4`](../results/example_2_demo.mp4) | Screen recording of the site analysing `samples/example2_input.pdf` |
+| [`custom_areas_demo.mp4`](../results/custom_areas_demo.mp4) | Screen recording of selecting custom regions on a sheet |
+
+The paired PNGs give a visual side-by-side of the two engines on the same input. They are rendered overlays, not binary ownership masks, so they are not suitable for computing IoU (see the Example 2 note above). Compare them with `samples/example1_reference.png` and `samples/example2_reference.pdf`.
+
 ### Limits and a stronger follow-up benchmark
 
 - **Coverage:** only two project inputs were assessed here. Example 1 uses crop-based area references; Example 2’s colored reference covers a limited region. Neither proves performance on unseen archives.
@@ -121,30 +137,11 @@ On the full Example 1 sheet, four repeat groups received common totals of 104.08
 
 ## Reproducing the area comparison
 
-Run from the repository root with the project dependencies installed and both OCR runtimes configured. Use a fresh output directory so the historical reference is preserved.
+Only the Example 2 comparison can be reproduced from the current repository. Run from the repository root with the project dependencies installed and both OCR runtimes configured. Write CLI output to a separate directory so the curated files in `results/` stay unchanged.
 
 ```bash
-npm run analyze -- samples/example1_input.pdf \
-  --region .45,.055,.40,.415 --region .452,.527,.40,.41 \
-  --lang en --out /tmp/apartment-ts-example1
-(cd LSD && ../.venv/bin/python scripts/eval_example1.py)
+npm run analyze -- samples/example2_input.pdf --lang en --out /tmp/apartment-ts-example2
+(cd LSD && ../.venv/bin/python scripts/eval_example2.py)
 ```
 
-For Example 2, run the TypeScript CLI on the full PDF with a separate output directory and apply `match_areas` from `LSD/scripts/eval_example2.py` to the generated CSV values. The Python example evaluator writes its JSON report, so use a disposable checkout when preserving the tracked report matters.
-
-The TypeScript Example 1 comparison used the following calculation on its generated CSV. Keep stable apartment identifiers or establish spatial correspondence before pairing predictions to references on a new sheet.
-
-```python
-import csv
-from pathlib import Path
-from statistics import mean
-
-def read_areas(path):
-    with Path(path).open(newline="", encoding="utf-8") as handle:
-        return {row["id"]: float(row["area_m2"]) for row in csv.DictReader(handle)}
-
-target = read_areas("results/refined/example1_input_areas.csv")
-predicted = read_areas("/tmp/apartment-ts-example1/example1_input_areas.csv")
-assert predicted.keys() == target.keys(), "Report missing or extra groups before MAPE"
-print(f"MAPE: {100 * mean(abs(predicted[k] / v - 1) for k, v in target.items()):.2f}%")
-```
+`eval_example2.py` prints the Python engine's fill IoU and area matches and rewrites the tracked `LSD/reports/example2.json`, so use a disposable checkout when preserving that report matters. For the TypeScript engine, apply `match_areas` from `LSD/scripts/eval_example2.py` to the `area_m2` values in the generated CSV.

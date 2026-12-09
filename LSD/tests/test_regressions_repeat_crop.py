@@ -13,7 +13,7 @@ from lsd_plan.options import AnalyzeOptions, parse_region
 from lsd_plan.pipeline import analyze_path
 
 SAMPLE = Path(__file__).resolve().parents[2] / "samples" / "example1_input.pdf"
-# Second entry of REGIONS in scripts/eval_example1.py (DG plan).
+# Example 1 DG plan region (lower drawing on the sheet).
 DG_REGION = "0.452,0.527,0.40,0.41"
 KNOWN_PAIRS = ({"A1", "A3"}, {"A2", "A4"})
 EXAMPLE2_GROUPS = ({"A6", "A8", "A10"}, {"A7", "A9", "A11"})

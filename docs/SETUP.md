@@ -149,7 +149,7 @@ npm test
 )
 ```
 
-The full LSD suite runs sample PDFs and may take several minutes. `scripts/eval_example1.py` prints an area report. `scripts/eval_example2.py` rewrites tracked `LSD/reports/example2.json`. Run the second benchmark in a disposable checkout when you need to preserve the repository report exactly.
+The full LSD suite runs sample PDFs and may take several minutes. `scripts/eval_example2.py` rewrites tracked `LSD/reports/example2.json`. Run the second benchmark in a disposable checkout when you need to preserve the repository report exactly.
 
 ## 5. Troubleshooting and edge cases
 
