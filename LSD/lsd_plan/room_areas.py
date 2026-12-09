@@ -11,6 +11,7 @@ from .fixtures import Fixture
 from .ocr import is_private
 from .room_boundaries import propagate_room_ids, split_room_boundaries
 from .room_deskew import augment_words
+from .room_label_box import attach_label_boxes
 from .room_measure import describe_rooms, localize_words, refine_rooms
 from .room_sum import weighted_total
 from .types import Apartment, RoomArea, Scale, Word
@@ -60,6 +61,8 @@ def _measure_one(i, apartment, labels, owner, words, scale, angles, physical, fi
         foreign = (owner[tile] >= 0) & (owner[tile] != i)
         details, notes = describe_rooms(rooms, local_words, fixtures, x, y, scale, locale, doors, foreign)
         total = weighted_total(details)
+    doors = None if fixtures is None or thresholds is None else thresholds[tile] != 0
+    details = attach_label_boxes(details, rooms, inside, x, y, scale, local_physical, doors)
     return replace(apartment, room_areas=tuple(details), area_m2=total,
                    notes=(*apartment.notes, *notes), unassigned_area_m2=int(pending.sum()) / pixels_per_m2)
 

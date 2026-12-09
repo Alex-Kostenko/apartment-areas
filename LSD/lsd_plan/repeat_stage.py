@@ -48,7 +48,7 @@ def render_final(parts: PlanParts, rgb: np.ndarray, scale: Scale, *, repeats: bo
                                          parts.overlay_mask, scale)
     else:
         apartments, meta = parts.apartments, []
-    png = render_overlay(rgb, parts.owner, list(apartments), parts.overlay_mask)
+    png = render_overlay(rgb, parts.owner, list(apartments), parts.overlay_mask, scale.px_per_m)
     extra = dict(parts.extra)
     extra["repeat_layouts"] = meta
     return apartments, png, extra
