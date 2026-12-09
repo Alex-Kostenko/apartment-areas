@@ -16,4 +16,4 @@ export interface Params {
   engine: Engine;
 }
 
-export const DEFAULT_PARAMS: Params = { dpi: "", engine: "ts" };
+export const DEFAULT_PARAMS: Params = { dpi: "", engine: "python" };
