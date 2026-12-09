@@ -1,4 +1,4 @@
-"""Оцінка заливки проти еталона: вирівнювання ECC за картами чорнила, потім IoU по «зафарбованих» пікселях."""
+"""Fill evaluation against the reference: ECC alignment on ink maps, then IoU over "painted" pixels."""
 from __future__ import annotations
 
 from typing import Optional
@@ -10,7 +10,7 @@ SATURATION_MIN = 40
 
 
 def painted_mask(rgb: np.ndarray) -> np.ndarray:
-    """Піксель вважається зафарбованим, якщо він помітно кольоровий (не сірий/білий)."""
+    """A pixel counts as painted if it is noticeably coloured (not grey/white)."""
     hsv = cv2.cvtColor(rgb, cv2.COLOR_RGB2HSV)
     return (hsv[..., 1] > SATURATION_MIN) & (hsv[..., 2] > 80)
 
@@ -20,7 +20,7 @@ def ink_of(gray: np.ndarray) -> np.ndarray:
 
 
 def align_ecc(moving_ink: np.ndarray, fixed_ink: np.ndarray, iters: int = 200) -> Optional[np.ndarray]:
-    """Афінне вирівнювання moving → fixed (зменшені копії для швидкості). None, якщо не зійшлось."""
+    """Affine alignment moving → fixed (downscaled copies for speed). None if it does not converge."""
     f = 0.25
     warp = np.eye(2, 3, dtype=np.float32)
     crit = (cv2.TERM_CRITERIA_EPS | cv2.TERM_CRITERIA_COUNT, iters, 1e-5)
@@ -49,7 +49,7 @@ def _bbox(mask: np.ndarray, pad: int) -> tuple:
 
 
 def label_boxes(rgb: np.ndarray) -> np.ndarray:
-    """Білі прямокутники підписів на зразку: не частина заливки, тому з порівняння виключаються."""
+    """White label boxes on the sample are not part of the fill, so they are excluded from the comparison."""
     white = (rgb.min(axis=2) >= 250).astype(np.uint8)
     boxes = cv2.morphologyEx(white, cv2.MORPH_OPEN, cv2.getStructuringElement(cv2.MORPH_RECT, (25, 9)))
     return cv2.dilate(boxes, np.ones((5, 5), np.uint8)) > 0
@@ -57,7 +57,7 @@ def label_boxes(rgb: np.ndarray) -> np.ndarray:
 
 def evaluate(pred_rgb: np.ndarray, pred_gray: np.ndarray, ref_rgb: np.ndarray, roi_pad: int = 30,
              pred_painted: np.ndarray = None) -> dict:
-    """IoU до й після вирівнювання, лише в охоплюючому прямокутнику еталона (еталон може покривати частину плану)."""
+    """IoU before and after alignment, only inside the reference's bounding box (the reference may cover part of the plan)."""
     h, w = pred_gray.shape
     ref = cv2.resize(ref_rgb, (w, h), interpolation=cv2.INTER_AREA)
     ref_gray = cv2.cvtColor(ref, cv2.COLOR_RGB2GRAY)

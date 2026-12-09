@@ -45,7 +45,6 @@ export default function RegionPicker({ image, regions, onChange, text }: RegionP
   return (
     <>
       <div className="preview" ref={box} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}>
-        {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src={image} alt={text.previewAlt} draggable={false} />
         {[...regions, ...(draft ? [draft] : [])].map((r, i) => (
           <div

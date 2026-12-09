@@ -11,7 +11,7 @@ import { DEFAULT_OPTIONS, type AnalyzeOptions, type PlanResult, type Region } fr
 const MAX_MB = 50;
 const MAX_BYTES = MAX_MB * 1024 * 1024;
 
-/** Мова з поля форми `locale`; некоректне значення → мова за замовчуванням. */
+/** Language from the `locale` form field; an invalid value → the default language. */
 function localeOf(formData: FormData): Locale {
   const raw = formData.get("locale");
   return typeof raw === "string" && hasLocale(raw) ? raw : DEFAULT_LOCALE;

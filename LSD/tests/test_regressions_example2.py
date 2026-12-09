@@ -1,5 +1,5 @@
-"""Регресії на реальному скані samples/example2_input.pdf (координати — пікселі рендера 70 px/м, 8860x2461).
-Повільний: один прогін пайплайна (~20 с) на модуль."""
+"""Regressions on the real scan samples/example2_input.pdf (coordinates are pixels of the 70 px/m render, 8860x2461).
+Slow: one pipeline run (~20 s) per module."""
 from __future__ import annotations
 
 import math
@@ -25,7 +25,7 @@ from tests.example2_window_probes import FENSTER_WINDOWS, assert_floor_beside_wi
 SAMPLE = Path(__file__).resolve().parents[2] / "samples" / "example2_input.pdf"
 pytestmark = pytest.mark.skipif(not SAMPLE.exists(), reason="sample PDF missing")
 
-# Перетини подвійних перегородок: центр, напрямок поперек, напівдовжина
+# Double-partition cross-sections: centre, crosswise direction, half-length
 PARTITION_CROSSINGS = {
     "A3 counter|bath": ((1966, 1550), (1.0, 0.0), 14),
     "A5 kitchen|bath": ((2403, 1445), (1.0, 0.0), 17),

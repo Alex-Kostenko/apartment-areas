@@ -1,6 +1,6 @@
 /**
- * Мінімальний набір бінарних морфологічних операцій на Uint8Array (1 = «піксель є»).
- * Усе написано вручну, без OpenCV, щоб проєкт працював на звичайному Node без нативних збірок.
+ * Minimal set of binary morphology operations on Uint8Array (1 = pixel set).
+ * Everything is hand-written, without OpenCV, so the project runs on plain Node without native builds.
  */
 
 const INF = 1e20;
@@ -40,7 +40,7 @@ function edt1d(f: Float32Array, n: number, d: Float32Array, v: Int32Array, z: Fl
 }
 
 /**
- * Квадрат евклідової відстані від кожного пікселя до найближчого «джерела» (src[i] == 1).
+ * Squared Euclidean distance from each pixel to the nearest source (src[i] == 1).
  */
 export function edtSq(src: Uint8Array, w: number, h: number): Float32Array {
   const out = new Float32Array(w * h);
@@ -66,7 +66,7 @@ export function edtSq(src: Uint8Array, w: number, h: number): Float32Array {
   return out;
 }
 
-/** Дилатація диском радіуса r (px). */
+/** Dilation by a disc of radius r (px). */
 export function dilate(mask: Uint8Array, w: number, h: number, r: number): Uint8Array {
   const d = edtSq(mask, w, h);
   const r2 = r * r;
@@ -75,7 +75,7 @@ export function dilate(mask: Uint8Array, w: number, h: number, r: number): Uint8
   return out;
 }
 
-/** Ерозія диском радіуса r (px). За межами кадру вважаємо «1». */
+/** Erosion by a disc of radius r (px). Outside the frame counts as 1. */
 export function erode(mask: Uint8Array, w: number, h: number, r: number): Uint8Array {
   const inv = new Uint8Array(w * h);
   for (let i = 0; i < inv.length; i++) inv[i] = mask[i] ? 0 : 1;
@@ -86,20 +86,20 @@ export function erode(mask: Uint8Array, w: number, h: number, r: number): Uint8A
   return out;
 }
 
-/** Замикання (закриває щілини шириною до 2r). */
+/** Closing (closes gaps up to 2r wide). */
 export function close(mask: Uint8Array, w: number, h: number, r: number): Uint8Array {
   return erode(dilate(mask, w, h, r), w, h, r);
 }
 
 export interface Labeling {
-  labels: Int32Array; // 0 = фон (mask == 0), 1..n = компоненти
+  labels: Int32Array; // 0 = background (mask == 0), 1..n = components
   count: number;
-  areas: number[]; // індекс = id, areas[0] не використовується
-  /** Обмежувальні рамки: [minX, minY, maxX, maxY] для кожного id (індекс 0 не використовується). */
+  areas: number[]; // index = id, areas[0] is unused
+  /** Bounding boxes: [minX, minY, maxX, maxY] for each id (index 0 is unused). */
   boxes: number[][];
 }
 
-/** Зв'язні компоненти (4-зв'язність) для пікселів із mask == target. */
+/** Connected components (4-connectivity) for pixels with mask == target. */
 export function label(mask: Uint8Array, w: number, h: number, target = 1): Labeling {
   const labels = new Int32Array(w * h);
   const areas: number[] = [0];
@@ -147,8 +147,8 @@ export function label(mask: Uint8Array, w: number, h: number, target = 1): Label
 }
 
 /**
- * Заповнює «дірки» в масці: усе, що не з'єднане з краєм кадру через пікселі, яких немає в масці.
- * Повертає нову маску.
+ * Fills holes in the mask: everything not connected to the frame edge through pixels outside the mask.
+ * Returns a new mask.
  */
 export function fillHoles(mask: Uint8Array, w: number, h: number): Uint8Array {
   const out = new Uint8Array(mask);
@@ -182,14 +182,14 @@ export function fillHoles(mask: Uint8Array, w: number, h: number): Uint8Array {
   return out;
 }
 
-/** Розкриття (прибирає виступи/смуги тонші за 2r). */
+/** Opening (removes protrusions/strips thinner than 2r). */
 export function open(mask: Uint8Array, w: number, h: number, r: number): Uint8Array {
   return dilate(erode(mask, w, h, r), w, h, r);
 }
 
 /**
- * Застосовує морфологічну операцію лише в обмежувальній рамці маски (з відступом pad) —
- * значно швидше, ніж на всьому кадрі, коли об'єкт малий.
+ * Applies a morphology operation only within the mask's bounding box (with pad margin),
+ * much faster than on the whole frame when the object is small.
  */
 export function withCrop(
   mask: Uint8Array,

@@ -1,5 +1,5 @@
-"""Регресії з ревʼю користувача (example2): кути 90°, білі перегородки, кухонні столи, ванна/санвузол, ніша шафи.
-Кожен сценарій — у нормальній, дзеркальній і повернутій (41°, як діагональні крила) орієнтації."""
+"""Regressions from user review (example2): 90° corners, white partitions, kitchen counters, bathtub/WC, wardrobe niche.
+Each scenario in normal, mirrored and rotated (41°, like the diagonal wings) orientation."""
 from __future__ import annotations
 
 import cv2
@@ -38,8 +38,8 @@ def _white(owner, fx, x, y):
     return bool(owner[py, px] < 0)
 
 
-# 0.08 м від стін: проба не торкається антиаліасованих країв ліній (чорнило не фарбується), але
-# заокруглений/зрізаний кут (≥0.2 м) усе одно провалить тест.
+# 0.08 m from walls: the probe does not touch anti-aliased line edges (ink is not painted), but
+# a rounded/cut corner (≥0.2 m) will still fail the test.
 C = 0.08
 CORNERS = {
     "living bottom-left": (T + C, H - T - C),

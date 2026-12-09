@@ -15,7 +15,7 @@ def canvas(n=700):
 
 
 def dline(img, p, q, off, ang, th=1):
-    """Лінія p->q, зсунута по нормалі на off px."""
+    """Line p->q shifted along the normal by off px."""
     n = np.array([-np.sin(ang), np.cos(ang)]) * off
     cv2.line(img, (int(round(p[0] + n[0])), int(round(p[1] + n[1]))),
              (int(round(q[0] + n[0])), int(round(q[1] + n[1]))), 0, th, cv2.LINE_AA)
@@ -81,7 +81,7 @@ def test_door_gap_splits_and_scan_dropout_merges():
     assert len(bands) == 2
     img2 = canvas()
     double_wall(img2, (50, 300), (600, 300))
-    cv2.line(img2, (300, 300), (306, 300), 255, 1)  # розрив скану 6 px
+    cv2.line(img2, (300, 300), (306, 300), 255, 1)  # 6 px scan gap
     bands2, _ = run(img2)
     assert len(bands2) == 1 and bands2[0].length_px > 500
 
@@ -89,7 +89,7 @@ def test_door_gap_splits_and_scan_dropout_merges():
 def test_stub_touching_long_accepted():
     img = canvas()
     double_wall(img, (50, 300), (600, 300))
-    double_wall(img, (300, 306), (300, 360))   # стубб ~0.77 м, торкається знизу
+    double_wall(img, (300, 306), (300, 360))   # stub ~0.77 m, touching from below
     bands, _ = run(img)
     assert len(bands) == 2
     assert min(b.length_px for b in bands) < 80
@@ -121,7 +121,7 @@ def test_four_line_window_rejected():
 def test_ink_between_lines_rejects():
     img = canvas()
     double_wall(img, (100, 300), (500, 300), gap=8)
-    img[303:306, 100:500] = 0          # заливка між лініями
+    img[303:306, 100:500] = 0          # fill between the lines
     bands, _ = run(img)
     assert bands == []
 
@@ -137,7 +137,7 @@ def test_speckle_noise_no_bands():
 
 def test_bathtub_rectangle_rejected():
     img = canvas()
-    cv2.rectangle(img, (200, 200), (320, 250), 0, 1)   # 1.71 x 0.71 м
+    cv2.rectangle(img, (200, 200), (320, 250), 0, 1)   # 1.71 x 0.71 m
     bands, _ = run(img)
     assert bands == []
 
@@ -148,7 +148,7 @@ def test_diagonal_wing_with_perpendicular_arm():
     p = (150, 150)
     q = (150 + 500 * np.cos(a), 150 + 500 * np.sin(a))
     double_wall(img, p, q)
-    # відгалуження під кутом +45 від крила
+    # branch at +45 from the wing
     b0 = (150 + 250 * np.cos(a), 150 + 250 * np.sin(a))
     a2 = a + np.pi / 4
     b1 = (b0[0] + 200 * np.cos(a2), b0[1] + 200 * np.sin(a2))

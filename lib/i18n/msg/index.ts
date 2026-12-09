@@ -7,7 +7,7 @@ const CATALOGS: Record<Locale, Messages> = { en, he, uk };
 
 export type { MsgKey };
 
-/** Повідомлення аналізатора потрібною мовою. */
+/** Analyzer messages in the requested language. */
 export function tr(locale: Locale, key: MsgKey, params?: Record<string, string | number>): string {
   return fmt(CATALOGS[locale][key], params);
 }

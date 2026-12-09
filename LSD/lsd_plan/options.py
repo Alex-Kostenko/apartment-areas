@@ -1,4 +1,4 @@
-"""Параметри аналізу й їх безпечний розбір із зовнішнього вводу (форма запиту, CLI)."""
+"""Analysis options and their safe parsing from external input (request form, CLI)."""
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -14,7 +14,7 @@ DEFAULT_LOCALE = "en"
 @dataclass(frozen=True)
 class AnalyzeOptions:
     page: int = 0
-    region: Optional[tuple] = None        # (x, y, w, h) частки аркуша
+    region: Optional[tuple] = None        # (x, y, w, h) sheet fractions
     dpi: Optional[float] = None
     paper_scale: float = C.DEFAULT_PAPER_SCALE
     px_per_m: Optional[float] = None
@@ -35,7 +35,7 @@ def _num(value, default, lo, hi, *, clamp=False):
 
 
 def parse_region(raw) -> Optional[tuple]:
-    """'x,y,w,h' у частках 0..1; некоректне значення → None (весь аркуш)."""
+    """'x,y,w,h' as fractions 0..1; an invalid value → None (whole sheet)."""
     if raw in (None, ""):
         return None
     try:

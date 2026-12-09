@@ -1,4 +1,4 @@
-"""Порівнює результат пайплайна з еталоном samples/example2_reference.pdf: IoU і площі. Запуск: python scripts/eval_example2.py."""
+"""Compares the pipeline result with the reference samples/example2_reference.pdf: IoU and areas. Run: python scripts/eval_example2.py."""
 from __future__ import annotations
 
 import json

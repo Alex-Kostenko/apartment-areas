@@ -1,38 +1,38 @@
-"""Усі пороги — у метрах (`*_M`), кутах (`*_DEG`) або безрозмірні. У пікселі перераховує `Scale.px`."""
+"""All thresholds are in metres (`*_M`), degrees (`*_DEG`) or dimensionless. `Scale.px` converts them to pixels."""
 from __future__ import annotations
 
-# --- відрізки ---
-SEGMENT_MIN_LEN_M = 0.25          # коротші відрізки — шум/текст
-DOMINANT_ANGLE_MIN_SHARE = 0.08   # частка сумарної довжини, щоб кут вважався окремим «крилом»
+# --- segments ---
+SEGMENT_MIN_LEN_M = 0.25          # shorter segments are noise/text
+DOMINANT_ANGLE_MIN_SHARE = 0.08   # share of total length for an angle to count as a separate "wing"
 ANGLE_BIN_DEG = 0.5
 PARALLEL_TOL_DEG = 3.0
 
-# --- пари паралельних ліній (порожні стіни) ---
-PAIR_GAP_MIN_M = 0.055            # відстань між лініями (світло між ними)
+# --- pairs of parallel lines (hollow walls) ---
+PAIR_GAP_MIN_M = 0.055            # distance between the lines (clear gap between them)
 PAIR_GAP_MAX_M = 0.5
-PARTITION_GAP_MAX_M = 0.16        # тонка перегородка; більше — несуча стіна
+PARTITION_GAP_MAX_M = 0.16        # thin partition; wider is a load-bearing wall
 PAIR_MIN_LEN_M = 1.2
-PAIR_STUB_MIN_LEN_M = 0.4         # короткий відрізок — лише якщо торкається довгої смуги
+PAIR_STUB_MIN_LEN_M = 0.4         # short segment: only if it touches a long band
 PAIR_TOUCH_M = 0.06
-PAIR_MIN_OVERLAP = 0.6            # частка перекриття проєкцій двох відрізків
-PAIR_MAX_LINES = 3                # ланцюг із 2–3 ліній; 4+ — вікно
+PAIR_MIN_OVERLAP = 0.6            # overlap share of the two segments' projections
+PAIR_MAX_LINES = 3                # chain of 2–3 lines; 4+ is a window
 FIXTURE_RING_MAX_M2 = 2.5         # a band ring enclosing this little area is a bathtub/tray rim
 CHAIN_SPLIT_RATIO = 1.4           # 3-line chain with one gap this much wider: thin wall + fixture line
-LINE_MIN_THICK_M = 0.025          # скани: лінія 1–2 px
+LINE_MIN_THICK_M = 0.025          # scans: a line is 1–2 px
 
-# --- стіни й кімнати ---
-STRUCTURAL_MIN_EXT_M = 1.6        # зв'язне чорнило довше за це — стіна
+# --- walls and rooms ---
+STRUCTURAL_MIN_EXT_M = 1.6        # connected ink longer than this is a wall
 STRUCTURAL_THICK_M = 0.12
-OPENING_MAX_M = 1.3               # двері/арки до цієї ширини закриваємо
+OPENING_MAX_M = 1.3               # doors/arches up to this width are closed
 MIN_ROOM_M2 = 1.0
 OUTSIDE_TOUCH_FRAME = True
 FURNITURE_FILL_M = 0.2
 HOLE_MAX_M2 = 4.0
 WINDOW_LINES = 4
 
-# --- масштаб ---
+# --- scale ---
 DEFAULT_PAPER_SCALE = 100.0
-RENDER_PX_PER_M = 70.0            # растеризація PDF ≈ 70 px/м на папері 1:100
+RENDER_PX_PER_M = 70.0            # PDF rasterisation ≈ 70 px/m on 1:100 paper
 MAX_UPLOAD_BYTES = 50 * 1024 * 1024
 
 # --- OCR, grouping and overlays ---
@@ -53,17 +53,17 @@ INK_ADAPTIVE_BLOCK_PX = 31
 INK_ADAPTIVE_CONTRAST = 5
 OUTSIDE_MAX_SHARE = 0.80
 
-# --- додано segments/orientation/pairs ---
-LINE_GAP_M = 0.16                 # розрив лінії (скан), який склеюємо
-SPECKLE_SHORT_M = 0.45            # відрізки коротші за це — кандидати в «крапки»
-SPECKLE_CELL_M = 0.4              # комірка підрахунку щільності
-SPECKLE_MIN_COUNT = 10            # стільки коротких у 3x3 комірках — шум
-SEG_TILE_PX = 2048                # плитка для LSD на великих кадрах
+# --- added by segments/orientation/pairs ---
+LINE_GAP_M = 0.16                 # line gap (scan) that gets bridged
+SPECKLE_SHORT_M = 0.45            # segments shorter than this are speckle candidates
+SPECKLE_CELL_M = 0.4              # density counting cell
+SPECKLE_MIN_COUNT = 10            # this many short ones in 3x3 cells means noise
+SEG_TILE_PX = 2048                # LSD tile size for large frames
 SEG_TILE_OVERLAP_PX = 96
 SEG_TILE_TRIGGER_PX = 3072
-ANGLE_PEAK_WINDOW_DEG = 3.0       # півширина піка при уточненні/придушенні
-PAIR_INK_MAX_FRAC = 0.15          # частка чорнила посеред смуги, вище — не порожня стіна
-STRUCTURAL_OPEN_M = 0.03          # лише прибирає крапки; стіни скану — тонкі контури
+ANGLE_PEAK_WINDOW_DEG = 3.0       # peak half-width for refinement/suppression
+PAIR_INK_MAX_FRAC = 0.15          # ink share in the middle of a band; above this it is not a hollow wall
+STRUCTURAL_OPEN_M = 0.03          # only removes speckles; scanned walls are thin outlines
 
 # --- exterior leak recovery ---
 EXTERIOR_SEAL_M = 0.65

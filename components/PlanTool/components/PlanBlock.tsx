@@ -35,7 +35,6 @@ export default function PlanBlock({ plan, multi, text }: PlanBlockProps) {
           </>
         )}
       </p>
-      {/* eslint-disable-next-line @next/next/no-img-element */}
       <img className="colored" src={src} alt={text.coloredAlt} onClick={() => setOpen(true)} />
       <div className="row">
         <a className="btn" download={`plan_${plan.regionIndex}_colored.png`} href={src}>

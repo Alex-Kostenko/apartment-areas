@@ -136,7 +136,7 @@ test("refinement fills rectangular cabinet cells without painting the adjoining 
   assert.equal(owner[195 * width + 104], 0, "open passage beyond the partition");
 });
 
-/** Квартира з двома кімнатами; між ними стіна з двох тонких ліній (порожнина 0.1 м), довжиною 1.9 м, далі — прохід. */
+/** Apartment with two rooms; between them a wall of two thin lines (0.1 m cavity), 1.9 m long, followed by a passage. */
 function doubleLineWall(transpose: boolean, mirror: boolean, angle = 0) {
   const size = 200, pixels = size * size;
   const data = new Uint8Array(pixels * 3).fill(255);

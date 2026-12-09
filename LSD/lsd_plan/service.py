@@ -1,4 +1,4 @@
-"""FastAPI-сервіс: GET /health, POST /analyze (multipart: file + необовʼязкові поля параметрів)."""
+"""FastAPI service: GET /health, POST /analyze (multipart: file + optional parameter fields)."""
 from __future__ import annotations
 
 import asyncio

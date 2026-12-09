@@ -1,4 +1,4 @@
-"""Склейка етапів: файл → відрізки → смуги стін → кімнати → заливка → квартири → кольоровий PNG."""
+"""Stage wiring: file → segments → wall bands → rooms → fill → apartments → coloured PNG."""
 from __future__ import annotations
 
 from dataclasses import replace
@@ -40,7 +40,7 @@ from .walls import wall_masks
 
 
 def analyze_bytes(data: bytes, filename: str, options: AnalyzeOptions) -> AnalysisResult:
-    """Аналіз файлу з памʼяті. Тимчасовий файл потрібен лише для PyMuPDF/OpenCV і видаляється одразу."""
+    """Analyses a file from memory. The temporary file is only needed for PyMuPDF/OpenCV and is deleted right away."""
     suffix = os.path.splitext(filename)[1] or ".bin"
     path = None
     try:

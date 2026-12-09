@@ -1,4 +1,4 @@
-"""Детекція відрізків (LSD з запасним HoughLinesP), фільтри й склейка колінеарних."""
+"""Segment detection (LSD with HoughLinesP fallback), filters and merging of collinear segments."""
 from __future__ import annotations
 
 from typing import Optional
@@ -18,7 +18,7 @@ def seg_length(segments: np.ndarray) -> np.ndarray:
 
 
 def seg_angle(segments: np.ndarray) -> np.ndarray:
-    """Кут напрямку відрізка, рад, mod pi, у [0, pi)."""
+    """Segment direction angle, rad, mod pi, in [0, pi)."""
     s = np.asarray(segments, dtype=np.float64).reshape(-1, segments.shape[-1])
     return np.mod(np.arctan2(s[:, 3] - s[:, 1], s[:, 2] - s[:, 0]), np.pi)
 
@@ -70,7 +70,7 @@ def _detect_tiled(gray: np.ndarray, min_len: int) -> np.ndarray:
 
 
 def reject_speckle(segments: np.ndarray, scale: Scale) -> np.ndarray:
-    """Прибирає скупчення багатьох коротких відрізків на малій площі."""
+    """Removes clusters of many short segments in a small area."""
     if len(segments) == 0:
         return segments
     length = seg_length(segments)
@@ -92,7 +92,7 @@ def reject_speckle(segments: np.ndarray, scale: Scale) -> np.ndarray:
 
 
 def detect_segments(gray: np.ndarray, scale: Scale) -> np.ndarray:
-    """(N,5) [x1,y1,x2,y2,width]; відфільтровано за довжиною та «крапками»."""
+    """(N,5) [x1,y1,x2,y2,width]; filtered by length and speckles."""
     g = np.ascontiguousarray(gray if gray.ndim == 2 else cv2.cvtColor(gray, cv2.COLOR_RGB2GRAY))
     if g.dtype != np.uint8:
         g = g.astype(np.uint8)
@@ -154,7 +154,7 @@ def _merge_group(group: np.ndarray) -> np.ndarray:
 
 def merge_collinear(segments: np.ndarray, tol: float, gap: Optional[float] = None,
                     angle_tol_deg: float = 1.0) -> np.ndarray:
-    """Склеює колінеарні відрізки: відстань між прямими <= tol px, розрив уздовж <= gap px."""
+    """Merges collinear segments: distance between the lines <= tol px, gap along them <= gap px."""
     seg = np.asarray(segments, dtype=np.float32)
     if len(seg) < 2:
         return seg.copy()

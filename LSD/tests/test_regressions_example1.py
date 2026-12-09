@@ -1,5 +1,5 @@
-"""Регресії на сучасному кресленні samples/example1_input.pdf (координати — пікселі рендера області).
-Повільний: два прогони пайплайна."""
+"""Regressions on the modern drawing samples/example1_input.pdf (coordinates are pixels of the region render).
+Slow: two pipeline runs."""
 from __future__ import annotations
 
 from pathlib import Path
@@ -30,7 +30,7 @@ COUNTERS = {"A1 counter top": (672, 740), "A1 counter mid": (672, 800), "A1 coun
             "A2 counter top": (912, 625), "A2 counter mid": (912, 700), "A2 counter low": (912, 740)}
 HALL = {"strip by door": (600, 875), "strip by stairs": (650, 885), "door swing": (545, 930)}
 NICHES = {"kitchen niche": (635, 830), "wc gard": (684, 1012)}
-# План 2, кухня A2 біля сходів: стільниця з плитою вздовж лівої стіни (T12).
+# Plan 2, kitchen A2 by the stairs: worktop with stove along the left wall (T12).
 KITCHEN2 = {
     "A2 counter above stove": (918, 652), "A2 stove": (908, 684),
     "A2 counter below stove": (918, 722), "A2 counter beside stove": (935, 722),
@@ -38,7 +38,7 @@ KITCHEN2 = {
     "right counter below stove": (2370, 505), "right counter lower cell": (2370, 595),
     "middle kitchen stove": (2086, 490),
 }
-# План 2, тераса над кухнею A2 (за зовнішньою стіною): не фарбується (T13).
+# Plan 2, terrace above kitchen A2 (beyond the exterior wall): not painted (T13).
 TERRACES2 = {
     "terrace above A2 kitchen": (1020, 570),
     "upper left terrace": (200, 665),
@@ -53,7 +53,7 @@ TERRACES2 = {
 # Treppenhaus/Geschosspodest below the flight in both plans: shared, never painted (T19).
 LANDINGS = {(1, "plan 1 left"): (750, 847), (1, "plan 1 right"): (2233, 633),
             (2, "plan 2 left"): (783, 783), (2, "plan 2 right"): (2233, 570)}
-# План 1, папір між лініями борту ванни в BAD/WC: заливається (T24).
+# Plan 1, paper between the bathtub rim lines in BAD/WC: filled (T24).
 BATHTUB_RIMS1 = {"left Bad/WC tub rim": ((1567, 748), 2), "right Bad/WC tub rim": ((2912, 738), 1)}
 
 

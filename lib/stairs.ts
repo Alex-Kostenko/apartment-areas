@@ -10,9 +10,9 @@ export interface StairZone {
 }
 
 /**
- * Сходи розпізнаємо за «драбинкою» — стопкою вузьких видовжених смуг вільного простору між лініями сходинок.
- * Площадка (в шахті сходів між тими ж стінами) додається, якщо бічні стіни продовжуються за маршем.
- * Групи поблизу підписів «Treppenhaus» пропускаємо — ними займається OCR-класифікація.
+ * Stairs are recognised by their ladder pattern: a stack of narrow elongated strips of free space between the step lines.
+ * The landing (in the stair shaft between the same walls) is added if the side walls continue past the flight.
+ * Groups near "Treppenhaus" labels are skipped; OCR classification handles them.
  */
 export function detectStairs(
   walls: Uint8Array,
@@ -32,7 +32,7 @@ export function detectStairs(
     const area = lab.areas[id] / (G * G);
     const long = Math.max(bw, bh), short = Math.min(bw, bh);
     if (area < 0.05 || area > 1.1 || short < 0.1 || short > 0.6 || long < 0.7 || long > 1.9 || long / short < 1.9) continue;
-    // «заповненість» рамки: сходинка — майже прямокутник
+    // box fill ratio: a step is almost a rectangle
     if (lab.areas[id] / ((x1 - x0 + 1) * (y1 - y0 + 1)) < 0.6) continue;
     strips.push({ x0, y0, x1, y1, horiz: bw > bh });
   }
@@ -49,8 +49,8 @@ export function detectStairs(
       const gx = Math.max(a.x0, b.x0) - Math.min(a.x1, b.x1);
       const gy = Math.max(a.y0, b.y0) - Math.min(a.y1, b.y1);
       if (a.horiz) {
-        const along = ox >= 0.5 * Math.min(a.x1 - a.x0, b.x1 - b.x0) && gy <= gapPx; // наступна сходинка
-        const side = oy >= 0.5 * Math.min(a.y1 - a.y0, b.y1 - b.y0) && gx <= 0.9 * G; // сусідній марш
+        const along = ox >= 0.5 * Math.min(a.x1 - a.x0, b.x1 - b.x0) && gy <= gapPx; // next step
+        const side = oy >= 0.5 * Math.min(a.y1 - a.y0, b.y1 - b.y0) && gx <= 0.9 * G; // adjacent flight
         if (along || side) parent[find(i)] = find(j);
       } else {
         const along = oy >= 0.5 * Math.min(a.y1 - a.y0, b.y1 - b.y0) && gx <= gapPx;
@@ -73,10 +73,10 @@ export function detectStairs(
       const s = strips[i];
       x0 = Math.min(x0, s.x0); y0 = Math.min(y0, s.y0); x1 = Math.max(x1, s.x1); y1 = Math.max(y1, s.y1);
     }
-    // сходи з підписом «Treppenhaus» поруч — справа OCR
+    // stairs with a "Treppenhaus" label nearby are left to OCR
     const near = 4 * G;
     if (commonPts.some((p) => p.x > x0 - near && p.x < x1 + near && p.y > y0 - near && p.y < y1 + near)) continue;
-    // площадка: продовжуємо шахту вздовж осі маршу, поки з обох боків є стіни
+    // landing: extend the shaft along the flight axis while there are walls on both sides
     const sideWall = (cx: number, cy: number) => {
       for (let d = 0; d <= Math.round(0.4 * G); d++) {
         const xx = horiz ? cx + d : cx, yy = horiz ? cy : cy + d;

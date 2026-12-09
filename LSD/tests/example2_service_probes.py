@@ -90,7 +90,7 @@ STAIRWELL_CLEAR = {
 }
 
 
-# Комірки кухонного ряду (мийка, стільниця) в інших секціях і крилах (T14), центри комірок
+# Kitchen-row cells (sink, worktop) in other sections and wings (T14), cell centres
 KITCHEN_CELLS = {
     "A2 sink (left wing)": (1395, 1168),
     "A6 plain counter cell": (3038, 1569),
@@ -103,11 +103,11 @@ KITCHEN_CELLS = {
 }
 
 
-# Області для перевірки «краї заливки йдуть уздовж стін»: (x0, y0, x1, y1)
+# Areas for checking that fill edges run along walls: (x0, y0, x1, y1)
 ROIS = {
     "main A3": ((1850, 1350, 2300, 1750), "main"),
     "left wing": ((600, 700, 1700, 1700), "wing"),
     "right wing": ((7400, 500, 8800, 1800), "wing"),
 }
-# Кухонні столи вздовж стіни (A3), центри комірок
+# Kitchen counters along the wall (A3), cell centres
 COUNTER_CELLS = [(1940, 1435), (1940, 1555), (1940, 1595), (1940, 1635)]
