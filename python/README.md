@@ -1,10 +1,10 @@
-# Аналіз плану через OpenCV
+# Plan analysis with OpenCV
 
-Автономний Python CLI. Приймає PDF або зображення й записує кольоровий план у PDF, PNG, JPEG, WebP, TIFF чи BMP. PDF-вихід містить розмічений растр вибраної сторінки або області. CLI також друкує один JSON у stdout і за запитом записує CSV.
+A standalone Python CLI. It takes a PDF or an image and writes a coloured plan as PDF, PNG, JPEG, WebP, TIFF or BMP. The PDF output contains the annotated raster of the chosen page or region. The CLI also prints a single JSON document to stdout and, on request, writes a CSV.
 
-## Встановлення й запуск
+## Install and run
 
-З кореня репозиторію. Перевірено з Python 3.13.
+From the repository root. Verified with Python 3.13.
 
 ```bash
 python3 -m venv .venv
@@ -13,20 +13,20 @@ python3 -m venv .venv
 .venv/bin/python python/analyze_plan.py plan.png colored.pdf --dpi 300 --scale 100
 ```
 
-- `--page 2` вибирає другу сторінку PDF. За замовчуванням обробляється перша.
-- `--crop 0.45,0.055,0.40,0.415` задає частки сторінки у форматі `x,y,ширина,висота`.
-- `--scale 100` означає масштаб 1:100. Скрипт бере фізичні розміри з PDF, а для картинки використовує вбудований DPI або `--dpi`. Параметр `--pixels-per-metre` задає масштаб напряму у вихідних пікселях зображення або пікселях растеризації PDF.
-- `--rooms corners|kernel` вибирає виявлення кімнат. `corners` (за замовчуванням) знаходить кути стін детектором Харріса й з'єднує кути на одному рядку чи стовпці, закриваючи двері та вікна (`room_detect.py`, на основі відповіді https://stackoverflow.com/a/54277790, CC BY-SA 4.0). `kernel` закриває проміжки лінійними ядрами.
-- Блоки, повернуті відносно осей аркуша (кутові будинки), знаходяться автоматично (`wings.py`): напрямок стін береться з ліній Хафа, блок аналізується в повернутому кадрі й підставляється замість результату в кадрі аркуша. Працює без `--seed`.
-- `--corner-threshold 0.1` задає частку найсильнішого відгуку Харріса, яка вважається кутом.
-- `--no-ocr` вимикає читання тексту. За замовчуванням у автоматичному режимі викликається `tesseract` (перевага надається моделі `deu`, зокрема з пакета `@tesseract.js-data/deu` у репозиторії, якщо вона не встановлена системно. Без Tesseract скрипт працює, у `warnings` буде примітка). OCR читає «Küche»: група з кількома кухнями ділиться на квартири за кількістю кухонь (частини мають бути ≥ 32 м²); підписи «Treppenhaus/Podest» виключають кімнату; надруковані площі «B.F. 16.50 m²» або «BF: 16.5 m²» додаються до звіту. Для діагональних крил OCR перевіряє напрямок тексту після повороту. Підписи віконної площі «F.F.» виключаються.
-- `--min-area 8` відкидає автоматичні групи менші за цю площу (м²), коли немає `--seed`.
-- `--opening 1.2` задає ширину прорізів, які алгоритм намагається перекрити під час розділення кімнат.
-- `--seed A5:0.306,0.626` прив'язує кімнату до квартири з таким ID. Повторіть ID для її окремих приміщень. У звичайному режимі з точками скрипт також поширює ID на суміжні приміщення через граф прорізів.
-- `--seed-only` обмежує заливку приміщеннями, які явно позначені точками.
-- `--exclude 0.40,0.51` виключає вказане приміщення. Точки для обох опцій задаються частками зображення після обрізання, від його верхнього лівого кута.
+- `--page 2` selects the second PDF page. The first page is processed by default.
+- `--crop 0.45,0.055,0.40,0.415` sets page fractions as `x,y,width,height`.
+- `--scale 100` means a 1:100 drawing scale. The script takes physical sizes from the PDF; for an image it uses the embedded DPI or `--dpi`. `--pixels-per-metre` sets the scale directly, in source-image pixels or PDF rasterisation pixels.
+- `--rooms corners|kernel` selects room detection. `corners` (the default) finds wall corners with the Harris detector and joins corners on the same row or column, closing doors and windows (`room_detect.py`, based on the answer at https://stackoverflow.com/a/54277790, CC BY-SA 4.0). `kernel` closes gaps with linear kernels.
+- Blocks rotated relative to the sheet axes (corner buildings) are found automatically (`wings.py`): the wall direction is taken from Hough lines, the block is analysed in a rotated frame and substituted for the result in the sheet frame. Works without `--seed`.
+- `--corner-threshold 0.1` sets the fraction of the strongest Harris response that counts as a corner.
+- `--no-ocr` turns off text reading. By default, automatic mode calls `tesseract` (the `deu` model is preferred, including the one from the repository's `@tesseract.js-data/deu` package when it is not installed system-wide). The script works without Tesseract; `warnings` then carries a note. OCR reads "Küche": a group with several kitchens is split into apartments by kitchen count (each part must be ≥ 32 m²); "Treppenhaus/Podest" labels exclude a room; printed areas such as "B.F. 16.50 m²" or "BF: 16.5 m²" are added to the report. For diagonal wings, OCR checks the text direction after rotation. Window-area labels "F.F." are excluded.
+- `--min-area 8` drops automatic groups smaller than this area (m²) when there is no `--seed`.
+- `--opening 1.2` sets the width of openings the algorithm tries to close when separating rooms.
+- `--seed A5:0.306,0.626` ties a room to the apartment with that ID. Repeat the ID for its separate rooms. In normal mode with seeds, the script also propagates the ID to adjacent rooms through the opening graph.
+- `--seed-only` restricts the fill to rooms explicitly marked by seeds.
+- `--exclude 0.40,0.51` excludes the room at that point. Points for both options are fractions of the cropped image, measured from its top-left corner.
 
-Короткий приклад із вибірковою заливкою на другому плані
+A short example with selective fill on the second plan:
 
 ```bash
 .venv/bin/python python/analyze_plan.py samples/example2_input.pdf selected.pdf \
@@ -34,11 +34,11 @@ python3 -m venv .venv
   --seed A5:0.263,0.616 --seed A5:0.306,0.626 --seed A10:0.593,0.689
 ```
 
-## Контракт для майбутньої інтеграції
+## Contract for future integration
 
-Код завершення `0` означає, що скрипт записав файл. JSON містить `page`, `output`, `mode`, `width`, `height`, `apartments` і `warnings`. Запис у `apartments` має `id`, `area_m2`, `pixels`, `rooms`, `printed_read_m2` і `printed_rooms`. `printed_read_m2` — сума розбірливих надрукованих площ кімнат квартири, `printed_rooms` — скільки кімнат прочитано; порівнювати з `area_m2` можна лише коли прочитано всі кімнати квартири (на растрі 188 dpi цифри читаються погано, тому зазвичай це неповна сума). Якщо фізичний масштаб невідомий, `area_m2` дорівнює `null`. Порожній список разом із попередженням означає, що скрипт не знайшов придатних контурів. Помилки вводу або запису надходять у stderr з кодом `2`.
+Exit code `0` means the script wrote the file. The JSON contains `page`, `output`, `mode`, `width`, `height`, `apartments` and `warnings`. An `apartments` entry has `id`, `area_m2`, `pixels`, `rooms`, `printed_read_m2` and `printed_rooms`. `printed_read_m2` is the sum of the legible printed room areas of the apartment, and `printed_rooms` is how many rooms were read; compare it with `area_m2` only when every room of the apartment was read (digits are hard to read on a 188 dpi raster, so the sum is usually incomplete). If the physical scale is unknown, `area_m2` is `null`. An empty list together with a warning means the script found no usable outlines. Input or output errors go to stderr with exit code `2`.
 
-Геометрія будується за напрямками штрихів, замиканням дверних проміжків і зв'язними компонентами OpenCV. Автоматичні групи потребують перевірки. Семантична класифікація балконів та меблів не додана, OCR на дрібних сканах пропускає частину підписів. На складних сканах можливі злиття квартир, неповні контури й заливка позабудинкових ділянок. Ідентифікатори автоматичних груп генеруються для поточного запуску.
+The geometry is built from stroke directions, closing of door gaps and OpenCV connected components. Automatic groups need review. Semantic classification of balconies and furniture is not implemented, and OCR on small scans misses some labels. On complex scans, apartments can merge, outlines can be incomplete and areas outside the building can be filled. IDs of automatic groups are generated for the current run.
 
 ```bash
 .venv/bin/python -m unittest discover -s python -v
