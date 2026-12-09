@@ -22,7 +22,7 @@ export const en: Messages = {
   noteJoinedPartition: "Attached a room without a kitchen that is separated by a partition ({area} m²).",
   warnScaleMismatch: "The geometric areas of {ok} of {total} rooms differ systematically from the printed ones by a factor of {ratio} — the scale is probably wrong (check 1:{scale}).",
   warnFewMatch: "Only {ok} of {total} rooms match the printed areas within ±6% — the other rooms may have been split or merged.",
-  warnOpenContour: "The outline of at least one building is not closed: {labels} room labels ended up in the “outside space”{kitchens}. Apartments with gaps in the walls (openings wider than {opening} m, broken scan lines) were not detected — try a larger “max opening width” or select a tighter area.",
+  warnOpenContour: "The outline of at least one building is not closed: {labels} room labels ended up in the “outside space”{kitchens}. Apartments with gaps in the walls (openings wider than {opening} m, broken scan lines) were not detected — try selecting a tighter area.",
   openContourKitchens: " (of them kitchens: {n})",
   noteNoOcr: "No OCR: balconies/stairs/kitchens were not recognised from labels.",
   noteNoKitchen: "No kitchen found in the labels — the apartment may have been wrongly split or merged.",

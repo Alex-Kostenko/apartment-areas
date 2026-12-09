@@ -12,12 +12,8 @@ export interface WithLocale extends WithText {
 }
 
 export interface Params {
-  paperScale: string;
   dpi: string;
-  opening: string;
-  keywords: string;
-  ocr: boolean;
   engine: Engine;
 }
 
-export const DEFAULT_PARAMS: Params = { paperScale: "100", dpi: "", opening: "1.3", keywords: "", ocr: true, engine: "ts" };
+export const DEFAULT_PARAMS: Params = { dpi: "", engine: "ts" };

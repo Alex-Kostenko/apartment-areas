@@ -41,11 +41,7 @@ export default function PlanTool({ locale, text }: WithLocale) {
     fd.set("file", file);
     fd.set("locale", locale);
     fd.set("regions", JSON.stringify(regions));
-    fd.set("paperScale", params.paperScale);
     fd.set("dpi", params.dpi);
-    fd.set("maxOpeningM", params.opening);
-    fd.set("ocr", params.ocr ? "on" : "off");
-    fd.set("commonKeywords", params.keywords);
     fd.set("engine", params.engine);
     setPhase("analyze");
     setResult(null);
