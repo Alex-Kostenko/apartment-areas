@@ -4,16 +4,16 @@ This guide is for a reviewer starting with a clean checkout. The **Next.js site*
 
 ## 1. Choose the runtime and verify your shell
 
-| Tool | Original local development environment | Verified clean installation |
-|---|---:|---:|
-| Platform | macOS 27.0.1, Apple Silicon (arm64) | Same host, fresh source tree and fresh dependencies |
-| Node.js | 26.5.0 | 26.5.0 |
-| npm | 11.17.0 | 11.17.0 |
-| Python | 3.9.6, Xcode interpreter | **3.13.2**, Homebrew interpreter |
-| pip | 21.2.4 | 25.0 |
-| Tesseract | 5.5.0 | 5.5.0 |
-| Leptonica | 1.85.0 | 1.85.0 |
-| Git | 2.54.0 (Apple Git-157) | Used to export the checked revision |
+| Tool      | Original local development environment |                         Verified clean installation |
+| --------- | -------------------------------------: | --------------------------------------------------: |
+| Platform  |    macOS 27.0.1, Apple Silicon (arm64) | Same host, fresh source tree and fresh dependencies |
+| Node.js   |                                 26.5.0 |                                              26.5.0 |
+| npm       |                                11.17.0 |                                             11.17.0 |
+| Python    |               3.9.6, Xcode interpreter |                    **3.13.2**, Homebrew interpreter |
+| pip       |                                 21.2.4 |                                                25.0 |
+| Tesseract |                                  5.5.0 |                                               5.5.0 |
+| Leptonica |                                 1.85.0 |                                              1.85.0 |
+| Git       |                 2.54.0 (Apple Git-157) |                 Used to export the checked revision |
 
 Use **Node 26.5.0 and Python 3.13.2** for the closest clean-room reproduction. The package manifests for Next.js and Sharp in this checkout declare Node 20.9 as a minimum. The clean-room check used Node 26.5.0. A newer patch release from the Python 3.13 line is a reasonable choice when exact reproduction is secondary. The existing 3.9.6 environment is recorded for comparison. Python 3.9 has reached end of life. [Python version status](https://devguide.python.org/versions/)
 
@@ -37,7 +37,7 @@ tesseract --version
 All commands below start at the repository root unless a subshell changes directory.
 
 ```bash
-git clone --branch lsd https://github.com/Alex-Kostenko/apartment-areas.git
+git clone https://github.com/Alex-Kostenko/apartment-areas.git
 cd apartment-areas
 git branch --show-current
 git rev-parse --short HEAD
@@ -57,29 +57,29 @@ The Python install uses the **clean-room dependency snapshot** as constraints. T
 
 ### Exact application-library versions
 
-| npm package | Installed version |
-|---|---:|
-| `next` | 16.5.0 |
-| `react`, `react-dom` | 19.3.1 each |
-| `mupdf` | 1.28.6 |
-| `sharp` | 0.35.6 |
-| `tesseract.js` | 7.0.0 |
-| `@tesseract.js-data/deu` | 1.0.0 |
-| `tsx` | 4.23.15 |
-| `typescript` | 7.0.2 |
-| `@types/node` | 26.6.11 |
-| `@types/react`, `@types/react-dom` | 19.3.3, 19.3.0 |
+| npm package                        | Installed version |
+| ---------------------------------- | ----------------: |
+| `next`                             |            16.5.0 |
+| `react`, `react-dom`               |       19.3.1 each |
+| `mupdf`                            |            1.28.6 |
+| `sharp`                            |            0.35.6 |
+| `tesseract.js`                     |             7.0.0 |
+| `@tesseract.js-data/deu`           |             1.0.0 |
+| `tsx`                              |           4.23.15 |
+| `typescript`                       |             7.0.2 |
+| `@types/node`                      |           26.6.11 |
+| `@types/react`, `@types/react-dom` |    19.3.3, 19.3.0 |
 
-| Python package | Original local (3.9.6) | Clean-room (3.13.2) |
-|---|---:|---:|
-| `opencv-python-headless` | 4.14.0.94 | 4.14.0.94 |
-| `PyMuPDF` | 1.26.5 | 1.28.2 |
-| `numpy` | 2.0.2 | 2.5.5 |
-| `fastapi` | 0.128.8 | 0.165.2 |
-| `uvicorn` | 0.39.0 | 0.56.0 |
-| `python-multipart` | 0.0.20 | 0.0.34 |
-| `httpx` | 0.28.1 | 0.29.0 |
-| `pytest` | 8.4.2 | 9.2.0 |
+| Python package           | Original local (3.9.6) | Clean-room (3.13.2) |
+| ------------------------ | ---------------------: | ------------------: |
+| `opencv-python-headless` |              4.14.0.94 |           4.14.0.94 |
+| `PyMuPDF`                |                 1.26.5 |              1.28.2 |
+| `numpy`                  |                  2.0.2 |               2.5.5 |
+| `fastapi`                |                0.128.8 |             0.165.2 |
+| `uvicorn`                |                 0.39.0 |              0.56.0 |
+| `python-multipart`       |                 0.0.20 |              0.0.34 |
+| `httpx`                  |                 0.28.1 |              0.29.0 |
+| `pytest`                 |                  8.4.2 |               9.2.0 |
 
 Complete Python snapshots: [original local environment](python-local-versions.txt) and [verified fresh environment](python-clean-versions.txt). To compare a reviewer's installation, run `npm ls --depth=0` and `.venv/bin/python -m pip freeze`. The root `.venv` path is required by `npm run lsd` and `npm run lsd:setup`.
 
@@ -153,20 +153,20 @@ The full LSD suite runs sample PDFs and may take several minutes. `scripts/eval_
 
 ## 5. Troubleshooting and edge cases
 
-| Symptom | Check and recovery |
-|---|---|
-| Wrong branch, missing `LSD/`, scripts differ, or UI is outdated | Check `git branch --show-current` and `git rev-parse --short HEAD`. Use the reviewer's supplied revision on `lsd`. Run `npm ci` again if the branch or lockfile changed. |
-| Clone denied or registry download fails | Verify repository access and the GitHub account first. Check DNS, HTTPS, proxy and corporate CA trust for GitHub, the npm registry and the Python package index. Use your organization's configured proxy or trusted CA. |
-| `node` or `tesseract` missing in another terminal | Inspect `command -v` and the versions in **both** shells. Initialize the version manager or Homebrew in that shell. Use one architecture for Node, npm, Python and native dependencies. |
-| `npm ci` reports a lockfile mismatch or incompatible engine | Check you have both committed manifests from the same revision and the chosen Node version. Preserve the lockfile when reproducing. On npm 11.17.0, pending install-script warnings appeared on the verified run. Tests and build still succeeded. Investigate a concrete missing-binary error before approving dependency scripts. |
-| Sharp, SWC, esbuild or WASM module fails to load | Install from the same OS/CPU that runs the site, with optional packages enabled. On WSL use Linux Node and a Linux install. Re-run `npm ci --include=optional` from the correct shell. Check `node -p 'process.platform + " " + process.arch'` and reinstall if the architecture changed. |
-| `../.venv/bin/python` missing, wrong pip, or `No matching distribution found` | Create the root venv with the selected interpreter, then invoke its `python -m pip`. If the venv was moved or created under another OS, recreate it. Use a supported binary wheel combination and an up-to-date pip when diagnosing wheel availability. |
-| Tesseract works, but German captions or units are missing | Verify all three model files using the explicit `--tessdata-dir` command. Re-run `npm run lsd:setup -- --force` for corrupt or incomplete model files. If the download is blocked, install system language packs or supply models in an explicit trusted directory. Recheck whether OCR was enabled and whether the PDF has readable resolution. |
-| `EADDRINUSE`, connection refused, or site says Python unavailable | Ensure both processes are running. Inspect service logs and call `/health` from the Next.js host. If port 8765 is occupied, use the explicit alternative-port commands below. Restart Next.js after changing the environment. In containers or WSL, check what `127.0.0.1` means from the Next.js server's network namespace. |
-| `/health` passes but `/analyze` fails | Run the multipart smoke test and inspect the FastAPI terminal. HTTP 400 can be a corrupt file, invalid region, unsupported page or raster-size limit. HTTP 415 indicates an unsupported extension or a signature mismatch. HTTP 500 warrants checking the service traceback and imports. A missing OCR binary can also return analysis with a warning and fewer detected labels. |
-| Large upload, long delay or busy service | Python caps uploads at 50 MiB and ingested rasters at 60 million pixels. Next.js server actions also have a request-body cap. Use the original sample to distinguish setup issues from input size. Lower PDF DPI or split the source file if needed, and run requests sequentially. The Python service has two analysis slots and returns 503 when busy. Next.js allows up to 280 seconds on its Python request. |
-| Plausible overlay but wrong m² or missing repeat groups | Check the scale denominator and image calibration, keep the intended region and turn on OCR. Compare warnings and try the original full PDF before editing or recompressing it. A different crop or DPI can affect ownership and repeat matching. The site reads the first page for the TypeScript engine, while the Python HTTP API can select a zero-based `page`. |
-| Changes to Python code appear ignored | `npm run lsd` does not enable auto-reload. Restart it. For production Next.js, rebuild after source changes. |
+| Symptom                                                                       | Check and recovery                                                                                                                                                                                                                                                                                                                                                                                               |
+| ----------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Wrong branch, missing `LSD/`, scripts differ, or UI is outdated               | Check `git branch --show-current` and `git rev-parse --short HEAD`. Use the reviewer's supplied revision on `lsd`. Run `npm ci` again if the branch or lockfile changed.                                                                                                                                                                                                                                         |
+| Clone denied or registry download fails                                       | Verify repository access and the GitHub account first. Check DNS, HTTPS, proxy and corporate CA trust for GitHub, the npm registry and the Python package index. Use your organization's configured proxy or trusted CA.                                                                                                                                                                                         |
+| `node` or `tesseract` missing in another terminal                             | Inspect `command -v` and the versions in **both** shells. Initialize the version manager or Homebrew in that shell. Use one architecture for Node, npm, Python and native dependencies.                                                                                                                                                                                                                          |
+| `npm ci` reports a lockfile mismatch or incompatible engine                   | Check you have both committed manifests from the same revision and the chosen Node version. Preserve the lockfile when reproducing. On npm 11.17.0, pending install-script warnings appeared on the verified run. Tests and build still succeeded. Investigate a concrete missing-binary error before approving dependency scripts.                                                                              |
+| Sharp, SWC, esbuild or WASM module fails to load                              | Install from the same OS/CPU that runs the site, with optional packages enabled. On WSL use Linux Node and a Linux install. Re-run `npm ci --include=optional` from the correct shell. Check `node -p 'process.platform + " " + process.arch'` and reinstall if the architecture changed.                                                                                                                        |
+| `../.venv/bin/python` missing, wrong pip, or `No matching distribution found` | Create the root venv with the selected interpreter, then invoke its `python -m pip`. If the venv was moved or created under another OS, recreate it. Use a supported binary wheel combination and an up-to-date pip when diagnosing wheel availability.                                                                                                                                                          |
+| Tesseract works, but German captions or units are missing                     | Verify all three model files using the explicit `--tessdata-dir` command. Re-run `npm run lsd:setup -- --force` for corrupt or incomplete model files. If the download is blocked, install system language packs or supply models in an explicit trusted directory. Recheck whether OCR was enabled and whether the PDF has readable resolution.                                                                 |
+| `EADDRINUSE`, connection refused, or site says Python unavailable             | Ensure both processes are running. Inspect service logs and call `/health` from the Next.js host. If port 8765 is occupied, use the explicit alternative-port commands below. Restart Next.js after changing the environment. In containers or WSL, check what `127.0.0.1` means from the Next.js server's network namespace.                                                                                    |
+| `/health` passes but `/analyze` fails                                         | Run the multipart smoke test and inspect the FastAPI terminal. HTTP 400 can be a corrupt file, invalid region, unsupported page or raster-size limit. HTTP 415 indicates an unsupported extension or a signature mismatch. HTTP 500 warrants checking the service traceback and imports. A missing OCR binary can also return analysis with a warning and fewer detected labels.                                 |
+| Large upload, long delay or busy service                                      | Python caps uploads at 50 MiB and ingested rasters at 60 million pixels. Next.js server actions also have a request-body cap. Use the original sample to distinguish setup issues from input size. Lower PDF DPI or split the source file if needed, and run requests sequentially. The Python service has two analysis slots and returns 503 when busy. Next.js allows up to 280 seconds on its Python request. |
+| Plausible overlay but wrong m² or missing repeat groups                       | Check the scale denominator and image calibration, keep the intended region and turn on OCR. Compare warnings and try the original full PDF before editing or recompressing it. A different crop or DPI can affect ownership and repeat matching. The site reads the first page for the TypeScript engine, while the Python HTTP API can select a zero-based `page`.                                             |
+| Changes to Python code appear ignored                                         | `npm run lsd` does not enable auto-reload. Restart it. For production Next.js, rebuild after source changes.                                                                                                                                                                                                                                                                                                     |
 
 Alternative local ports, with one command in each terminal:
 
@@ -177,12 +177,12 @@ LSD_API_URL=http://127.0.0.1:18765 npm run dev -- --hostname 127.0.0.1 --port 30
 
 Configuration variables used during review:
 
-| Variable | Process | Meaning |
-|---|---|---|
-| `LSD_API_URL` | Next.js server | Python service address. Defaults to `http://127.0.0.1:8765`. |
-| `LSD_TESSDATA_DIR` | Python service / CLI | Python OCR language-data directory. Defaults to `LSD/tessdata` when it exists. |
-| `TESSERACT_CMD` | Python service / CLI | Explicit Tesseract executable. Defaults to `tesseract` on `PATH`. |
-| `TESSDATA_DIR` | TypeScript OCR worker | Optional location of compatible German model data for Tesseract.js. |
+| Variable           | Process               | Meaning                                                                        |
+| ------------------ | --------------------- | ------------------------------------------------------------------------------ |
+| `LSD_API_URL`      | Next.js server        | Python service address. Defaults to `http://127.0.0.1:8765`.                   |
+| `LSD_TESSDATA_DIR` | Python service / CLI  | Python OCR language-data directory. Defaults to `LSD/tessdata` when it exists. |
+| `TESSERACT_CMD`    | Python service / CLI  | Explicit Tesseract executable. Defaults to `tesseract` on `PATH`.              |
+| `TESSDATA_DIR`     | TypeScript OCR worker | Optional location of compatible German model data for Tesseract.js.            |
 
 ## Verification record
 
